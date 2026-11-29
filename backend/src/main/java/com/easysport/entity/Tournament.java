@@ -30,6 +30,24 @@ public class Tournament {
     @Column(name = "is_demo", nullable = false)
     private Boolean isDemo = false;
 
+    @Column(name = "entry_fee")
+    private Integer entryFee = 0;
+
+    @Column(name = "prize_pool", length = 200)
+    private String prizePool;
+
+    @Column(name = "contact_phone", length = 40)
+    private String contactPhone;
+
+    @Column(name = "description", length = 600)
+    private String description;
+
+    @Column(name = "sport_type", length = 40)
+    private String sportType = "FOOTBALL"; // FOOTBALL, BADMINTON, PICKLEBALL, TENNIS
+
+    @Column(name = "format_type", length = 40)
+    private String formatType = "KNOCKOUT"; // KNOCKOUT, GROUP_KNOCKOUT, ROUND_ROBIN
+
     public Tournament() {}
 
     public Tournament(String id, Court court, String title, LocalDateTime startsAt, LocalDateTime endsAt, Integer maxTeams, Boolean isDemo) {
@@ -96,5 +114,53 @@ public class Tournament {
 
     public void setIsDemo(Boolean isDemo) {
         this.isDemo = isDemo;
+    }
+
+    public Integer getEntryFee() {
+        return entryFee;
+    }
+
+    public void setEntryFee(Integer entryFee) {
+        this.entryFee = entryFee;
+    }
+
+    public String getPrizePool() {
+        return prizePool;
+    }
+
+    public void setPrizePool(String prizePool) {
+        this.prizePool = prizePool;
+    }
+
+    public String getContactPhone() {
+        return contactPhone;
+    }
+
+    public void setContactPhone(String contactPhone) {
+        this.contactPhone = contactPhone;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    public String getSportType() {
+        return sportType;
+    }
+
+    public void setSportType(String sportType) {
+        this.sportType = sportType;
+    }
+
+    public String getFormatType() {
+        return formatType;
+    }
+
+    public void setFormatType(String formatType) {
+        this.formatType = formatType;
     }
 }

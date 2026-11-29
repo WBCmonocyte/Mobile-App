@@ -14,4 +14,7 @@ public interface TournamentRepository extends JpaRepository<Tournament, String> 
 
     @Query("SELECT t FROM Tournament t JOIN FETCH t.court c WHERE t.startsAt >= :now ORDER BY t.startsAt ASC")
     List<Tournament> findUpcomingTournaments(@Param("now") LocalDateTime now);
+
+    @Query("SELECT t FROM Tournament t JOIN FETCH t.court c ORDER BY t.startsAt DESC")
+    List<Tournament> findAllWithCourtOrderByStartsAtDesc();
 }
