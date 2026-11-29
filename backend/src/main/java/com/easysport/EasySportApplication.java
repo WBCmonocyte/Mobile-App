@@ -1,7 +1,10 @@
 package com.easysport;
 
+import com.fasterxml.jackson.databind.Module;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
 
 @SpringBootApplication
 public class EasySportApplication {
@@ -15,5 +18,11 @@ public class EasySportApplication {
         System.out.println(" Đặt sân:  http://localhost:8080/api/bookings");
         System.out.println("==================================================");
     }
+
+    @Bean
+    public Module javaTimeModule() {
+        return new JavaTimeModule();
+    }
 }
+
 

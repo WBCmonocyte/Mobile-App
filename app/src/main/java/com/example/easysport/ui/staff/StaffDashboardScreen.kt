@@ -181,9 +181,7 @@ fun StaffDashboardScreen(
 
     val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
     val currentShiftForContext = remember(myShifts, todayStr) {
-        myShifts.firstOrNull { it.status == "ACTIVE" && it.shiftDate == todayStr }
-            ?: myShifts.firstOrNull { it.status == "UPCOMING" && it.shiftDate == todayStr }
-            ?: myShifts.lastOrNull { it.status == "COMPLETED" && it.shiftDate == todayStr }
+        selectBestMatchingShift(myShifts, todayStr)
     }
     val assignedCourt = remember(courts, currentShiftForContext) {
         courts.firstOrNull { it.id == currentShiftForContext?.courtId }
@@ -2303,13 +2301,7 @@ private fun StaffShiftTab(
     val todayStr = remember(today) { today.format(dateFormatter) }
 
     val activeShift = remember(shifts, todayStr) {
-        shifts.firstOrNull { it.status == "ACTIVE" }
-            ?: shifts.firstOrNull { it.status == "UPCOMING" && it.shiftDate == todayStr }
-            ?: shifts.firstOrNull {
-                it.status == "UPCOMING" && runCatching {
-                    !LocalDate.parse(it.shiftDate, dateFormatter).isBefore(today)
-                }.getOrDefault(false)
-            }
+        selectBestMatchingShift(shifts, todayStr)
     }
     val handoverShift = remember(shifts, todayStr) {
         shifts.firstOrNull { it.status == "ACTIVE" }
@@ -3137,6 +3129,49 @@ private fun parseShiftHours(slotLabel: String): Double {
         val e = LocalTime.parse(match.groupValues[2], fmt)
         Duration.between(s, e).toMinutes() / 60.0
     }.getOrDefault(0.0)
+}
+
+private fun parseShiftTimes(shiftSlot: String): Pair<LocalTime, LocalTime>? {
+    val fmt = DateTimeFormatter.ofPattern("HH:mm")
+    val times = Regex("(\\d{2}:\\d{2})").findAll(shiftSlot).mapNotNull {
+        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
+    }.toList()
+    return if (times.size >= 2) Pair(times.first(), times.last()) else null
+}
+
+private fun selectBestMatchingShift(shifts: List<StaffShiftItem>, todayStr: String): StaffShiftItem? {
+    // 1. Any shift currently ACTIVE
+    shifts.firstOrNull { it.status == "ACTIVE" && it.shiftDate == todayStr }?.let { return it }
+    shifts.firstOrNull { it.status == "ACTIVE" }?.let { return it }
+
+    val nowTime = LocalTime.now()
+    val todayUpcoming = shifts.filter { it.status == "UPCOMING" && it.shiftDate == todayStr }
+    if (todayUpcoming.isNotEmpty()) {
+        // Shift whose slot window covers now (or starting within 30 min)
+        val currentSlot = todayUpcoming.firstOrNull { s ->
+            val times = parseShiftTimes(s.shiftSlot)
+            if (times != null) {
+                !nowTime.isBefore(times.first.minusMinutes(30)) && !nowTime.isAfter(times.second)
+            } else false
+        }
+        if (currentSlot != null) return currentSlot
+
+        // Next upcoming shift today that hasn't ended yet
+        val nextSlot = todayUpcoming.firstOrNull { s ->
+            val times = parseShiftTimes(s.shiftSlot)
+            times != null && times.second.isAfter(nowTime)
+        }
+        if (nextSlot != null) return nextSlot
+
+        // Fallback to the latest upcoming today
+        return todayUpcoming.lastOrNull()
+    }
+
+    // 2. Completed shift today
+    shifts.lastOrNull { it.status == "COMPLETED" && it.shiftDate == todayStr }?.let { return it }
+
+    // 3. Fallback to any upcoming shift
+    return shifts.firstOrNull { it.status == "UPCOMING" }
 }
 
 private fun bookingMatchesShift(booking: StaffBookingItem, shift: StaffShiftItem): Boolean {
