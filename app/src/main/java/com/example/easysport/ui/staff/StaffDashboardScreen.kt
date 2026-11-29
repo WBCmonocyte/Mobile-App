@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
@@ -95,9 +96,11 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
@@ -105,6 +108,7 @@ private enum class StaffTab(val label: String, val title: String, val icon: Imag
     PITCHES("Sân bóng", "Sơ đồ sân", Icons.Outlined.SportsSoccer),
     BOOKINGS("Đơn đặt", "Đơn đặt sân", Icons.AutoMirrored.Outlined.ReceiptLong),
     POS("Quầy POS", "Quầy dịch vụ", Icons.Outlined.LocalDrink),
+    TOURNAMENTS("Giải đấu", "Giải đấu", Icons.Rounded.EmojiEvents),
     SHIFT("Ca & Két", "Ca trực & Két", Icons.Outlined.CalendarMonth),
 }
 
@@ -125,6 +129,7 @@ fun StaffDashboardScreen(
     var shiftSummary by remember { mutableStateOf<StaffShiftSummary?>(null) }
     var retailSales by remember { mutableStateOf<List<PosSaleItem>>(emptyList()) }
     var inventoryItems by remember { mutableStateOf<List<InventoryItemModel>>(emptyList()) }
+    var staffTournaments by remember { mutableStateOf<List<com.example.easysport.data.model.OwnerTournamentItem>>(emptyList()) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isSubmittingReport by remember { mutableStateOf(false) }
 
@@ -156,6 +161,7 @@ fun StaffDashboardScreen(
             StaffOwnerApiClient.getShiftSummary().onSuccess { shiftSummary = it }
             StaffOwnerApiClient.getMyRetailSales().onSuccess { retailSales = it }
             StaffOwnerApiClient.getStaffInventory().onSuccess { inventoryItems = it }
+            runCatching { StaffOwnerApiClient.getStaffTournaments() }.onSuccess { staffTournaments = it }
             isRefreshing = false
         }
     }
@@ -442,6 +448,43 @@ fun StaffDashboardScreen(
                             isSubmittingReport = false
                         }
                     }
+                )
+                StaffTab.TOURNAMENTS -> StaffTournamentsTab(
+                    tournaments = staffTournaments,
+                    onRegisterTeam = { tourId, teamName, capName, capPhone, feePaid, note ->
+                        scope.launch {
+                            runCatching {
+                                StaffOwnerApiClient.staffAddTournamentTeam(tourId, teamName, capName, capPhone, feePaid, note)
+                            }.onSuccess { updated ->
+                                staffTournaments = staffTournaments.map { if (it.id == updated.id) updated else it }
+                                Toast.makeText(context, "Đã ghi danh đội $teamName", Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Không thể ghi danh đội", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    onToggleFee = { tourId, teamId ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.staffToggleTournamentTeamFee(tourId, teamId) }
+                                .onSuccess { updated ->
+                                    staffTournaments = staffTournaments.map { if (it.id == updated.id) updated else it }
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không cập nhật được lệ phí", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    onToggleCheckIn = { tourId, teamId ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.staffToggleTournamentTeamCheckIn(tourId, teamId) }
+                                .onSuccess { updated ->
+                                    staffTournaments = staffTournaments.map { if (it.id == updated.id) updated else it }
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không cập nhật được check-in", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
                 )
             }
         }
@@ -2281,6 +2324,7 @@ private data class StaffCalendarDay(
     val weekday: String,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StaffShiftCalendarCard(
     currentMonday: LocalDate,
@@ -2558,42 +2602,94 @@ private fun StaffShiftCalendarCard(
                 }
             }
 
-            // Quick filter chips
-            Row(
+            // Quick filter chips + Material 3 DatePickerDialog
+            var showStaffDatePicker by remember { mutableStateOf(false) }
+            LazyRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = selectedDate == null,
-                    onClick = { onSelectDate(null) },
-                    label = { Text("Xem cả tuần", fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ProColors.PrimarySoft,
-                        selectedLabelColor = ProColors.Primary
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = { showStaffDatePicker = true },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text("Chọn lịch", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFFEEF4FF),
+                            labelColor = ProColors.Primary,
+                            iconColor = ProColors.Primary,
+                        )
                     )
-                )
-                FilterChip(
-                    selected = selectedDate == todayStr,
-                    onClick = {
-                        onResetToday()
-                        onSelectDate(todayStr)
+                }
+                item {
+                    FilterChip(
+                        selected = selectedDate == null,
+                        onClick = { onSelectDate(null) },
+                        label = { Text("Xem cả tuần", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.PrimarySoft,
+                            selectedLabelColor = ProColors.Primary
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedDate == todayStr,
+                        onClick = {
+                            onResetToday()
+                            onSelectDate(todayStr)
+                        },
+                        label = { Text("Hôm nay", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.PrimarySoft,
+                            selectedLabelColor = ProColors.Primary
+                        )
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedDate == "ALL",
+                        onClick = { onSelectDate("ALL") },
+                        label = { Text("Tất cả (${shifts.size})", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.PrimarySoft,
+                            selectedLabelColor = ProColors.Primary
+                        )
+                    )
+                }
+            }
+
+            if (showStaffDatePicker) {
+                val parsed = remember(selectedDate) {
+                    if (selectedDate != null && selectedDate != "ALL") {
+                        runCatching { LocalDate.parse(selectedDate, dateFormatter) }.getOrElse { LocalDate.now() }
+                    } else LocalDate.now()
+                }
+                val initMillis = remember(parsed) {
+                    parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                }
+                val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+                DatePickerDialog(
+                    onDismissRequest = { showStaffDatePicker = false },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val ms = dpState.selectedDateMillis ?: initMillis
+                                val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                                onSelectDate(picked.format(dateFormatter))
+                                showStaffDatePicker = false
+                            },
+                        ) { Text("Xem ngày này", fontWeight = FontWeight.Bold, color = ProColors.Primary) }
                     },
-                    label = { Text("Hôm nay", fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ProColors.PrimarySoft,
-                        selectedLabelColor = ProColors.Primary
-                    )
-                )
-                FilterChip(
-                    selected = selectedDate == "ALL",
-                    onClick = { onSelectDate("ALL") },
-                    label = { Text("Tất cả (${shifts.size})", fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = ProColors.PrimarySoft,
-                        selectedLabelColor = ProColors.Primary
-                    )
-                )
+                    dismissButton = {
+                        TextButton(onClick = { showStaffDatePicker = false }) { Text("Hủy") }
+                    },
+                ) {
+                    DatePicker(state = dpState)
+                }
             }
         }
     }
@@ -2917,6 +3013,7 @@ private fun WalkInBottomSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExtendTimeDialog(
     booking: StaffBookingItem,
@@ -2926,68 +3023,90 @@ private fun ExtendTimeDialog(
 ) {
     val options = remember(baseHourlyPrice) {
         listOf(
-            30 to (baseHourlyPrice / 2),
-            60 to baseHourlyPrice,
-            90 to (baseHourlyPrice * 3 / 2),
+            Triple(30, "Đá thêm 30 phút", baseHourlyPrice / 2),
+            Triple(60, "Đá thêm 1 giờ", baseHourlyPrice),
+            Triple(90, "Đá thêm 1 giờ 30 phút", baseHourlyPrice * 3 / 2),
         )
     }
     var selectedMinutes by remember { mutableIntStateOf(60) }
-    val selectedAmount = options.firstOrNull { it.first == selectedMinutes }?.second ?: baseHourlyPrice
+    val selectedAmount = options.firstOrNull { it.first == selectedMinutes }?.third ?: baseHourlyPrice
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = {
-            Text("Gia hạn giờ đá", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = EsColors.Title)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "${booking.courtName} (${booking.fieldDetail}) · ${booking.customerName}",
-                    fontSize = 13.5.sp,
-                    color = EsColors.Body
-                )
-                Text("Chọn thời gian đá thêm:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = EsColors.Title)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    options.forEach { (mins, _) ->
-                        FilterChip(
-                            selected = selectedMinutes == mins,
-                            onClick = { selectedMinutes = mins },
-                            label = { Text("+${mins}p", maxLines = 1) }
-                        )
-                    }
+        containerColor = ProColors.Canvas,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Gia hạn giờ đá tại sân", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = ProColors.Ink)
+                    Text("${booking.courtName} (${booking.fieldDetail}) · ${booking.customerName}", fontSize = 12.5.sp, color = ProColors.SubInk)
                 }
-                Surface(
-                    color = EsColors.SurfaceTint,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = ProColors.Muted)
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { (mins, label, amt) ->
+                    val sel = selectedMinutes == mins
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { selectedMinutes = mins },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (sel) Color(0xFFEEF4FF) else Color.White,
+                        border = BorderStroke(1.5.dp, if (sel) ProColors.Primary else ProColors.Border),
                     ) {
-                        Text("Phụ thu gia hạn:", fontSize = 13.sp, color = EsColors.Title)
-                        Text("+${selectedAmount.vnd()} đ", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = EsColors.Primary)
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                                Text("Cộng thêm vào hóa đơn trả sân", fontSize = 11.5.sp, color = ProColors.SubInk)
+                            }
+                            Text(
+                                "+${amt.vnd()} đ",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp,
+                                color = if (sel) ProColors.Primary else ProColors.Ink,
+                            )
+                        }
                     }
                 }
-                Text(
-                    "Khoản phí sẽ được cộng vào hóa đơn để thu khi khách trả sân.",
-                    fontSize = 12.sp,
-                    color = EsColors.Body
-                )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(selectedMinutes, selectedAmount) }) {
-                Text("Xác nhận gia hạn", color = EsColors.Primary, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Hủy", color = EsColors.Body)
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.35f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Hủy", fontWeight = FontWeight.SemiBold) }
+                Button(
+                    onClick = { onConfirm(selectedMinutes, selectedAmount) },
+                    modifier = Modifier.weight(0.65f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) {
+                    Text("Xác nhận (+${selectedAmount.vnd()} đ)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
             }
         }
-    )
+    }
 }
 
 @Composable

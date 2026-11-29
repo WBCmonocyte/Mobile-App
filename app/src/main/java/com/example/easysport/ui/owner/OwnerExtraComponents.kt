@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
@@ -942,6 +943,7 @@ internal fun StaffDetailBottomSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StaffAccountFormDialog(
     existingStaff: OwnerStaffAccount?,
@@ -950,6 +952,7 @@ internal fun StaffAccountFormDialog(
     onCreate: (name: String, email: String, phone: String, password: String, address: String) -> Unit,
     onUpdate: (staffId: String, name: String, phone: String, address: String, newPassword: String?) -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEdit = existingStaff != null
     var name by remember(existingStaff?.id) { mutableStateOf(existingStaff?.name ?: "") }
     var email by remember(existingStaff?.id) { mutableStateOf(existingStaff?.email ?: "") }
@@ -963,96 +966,178 @@ internal fun StaffAccountFormDialog(
         (isEdit || (email.trim().contains("@") && password.length >= 6)) &&
         (!isEdit || password.isEmpty() || password.length >= 6)
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = {
-            Text(if (isEdit) "Chỉnh sửa nhân viên" else "Thêm nhân viên mới", fontWeight = FontWeight.Bold, color = EsColors.Title)
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        sheetState = sheetState,
+        containerColor = ProColors.Canvas,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.88f)
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Họ và tên") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!isEdit) {
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = { Text("Email đăng nhập") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (isEdit) "Chỉnh sửa tài khoản nhân viên" else "Tạo tài khoản nhân viên mới",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = ProColors.Ink,
+                    )
+                    Text(
+                        "Nhân viên sẽ dùng email & mật khẩu này để đăng nhập app trực ca",
+                        fontSize = 12.sp,
+                        color = ProColors.SubInk,
                     )
                 }
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("Số điện thoại") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (courts.isNotEmpty()) {
-                    Text("Chi nhánh làm việc chính:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.Ink)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(courts) { c ->
-                            FilterChip(
-                                selected = address == c.name,
-                                onClick = { address = c.name },
-                                label = { Text(c.name, fontSize = 11.5.sp) }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = ProColors.Muted)
+                }
+            }
+            HorizontalDivider(color = ProColors.Border)
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("1. Thông tin cá nhân", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Họ và tên *") },
+                            placeholder = { Text("VD: Nguyễn Văn Nam") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (!isEdit) {
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it },
+                                label = { Text("Email đăng nhập *") },
+                                placeholder = { Text("VD: staff2@easysport.vn") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it },
+                            label = { Text("Số điện thoại") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("2. Chi nhánh & Bảo mật", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        if (courts.isNotEmpty()) {
+                            Text("Chọn cơ sở làm việc chính", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ProColors.SubInk)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                courts.forEach { c ->
+                                    val sel = address == c.name
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { address = c.name },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (sel) Color(0xFFEEF4FF) else Color(0xFFF8FAFC),
+                                        border = BorderStroke(1.dp, if (sel) ProColors.Primary else ProColors.Border),
+                                    ) {
+                                        Row(
+                                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(c.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Ink)
+                                                Text(c.address, fontSize = 11.5.sp, color = ProColors.SubInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            if (sel) {
+                                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = {
+                                Text(if (isEdit) "Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)" else "Mật khẩu khởi tạo (>= 6 ký tự)")
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (!isEdit) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AssistChip(onClick = { password = "123456" }, label = { Text("Mặc định: 123456", fontSize = 11.5.sp) })
+                                AssistChip(onClick = { password = "Staff@2026" }, label = { Text("Gợi ý: Staff@2026", fontSize = 11.5.sp) })
+                            }
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    label = { Text("Chi nhánh / Khu vực") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = {
-                        Text(if (isEdit) "Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)" else "Mật khẩu khởi tạo (>= 6 ký tự)")
-                    },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = valid,
-                onClick = {
-                    if (existingStaff != null) {
-                        onUpdate(existingStaff.id, name.trim(), phone.trim(), address.trim(), password.takeIf { it.isNotBlank() })
-                    } else {
-                        onCreate(name.trim(), email.trim(), phone.trim(), password, address.trim())
-                    }
-                }
+
+            HorizontalDivider(color = ProColors.Border)
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(if (isEdit) "Lưu thay đổi" else "Tạo tài khoản", color = EsColors.Primary, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.35f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Hủy", fontWeight = FontWeight.SemiBold) }
+                Button(
+                    enabled = valid,
+                    onClick = {
+                        if (existingStaff != null) {
+                            onUpdate(existingStaff.id, name.trim(), phone.trim(), address.trim(), password.takeIf { it.isNotBlank() })
+                        } else {
+                            onCreate(name.trim(), email.trim(), phone.trim(), password, address.trim())
+                        }
+                    },
+                    modifier = Modifier.weight(0.65f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) {
+                    Text(if (isEdit) "Lưu thay đổi" else "Tạo tài khoản nhân viên", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Hủy", color = EsColors.Body) }
         }
-    )
+    }
 }
 
 @Composable

@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Group
@@ -117,8 +119,10 @@ import com.example.easysport.ui.staff.StatMiniBox
 import com.example.easysport.ui.staff.StatusBadge
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
@@ -130,6 +134,8 @@ private enum class OwnerScreen(val title: String) {
     REPORTS("Duyệt bàn giao két"),
     MANAGE("Quản lý Sân & NV"),
     BOOKINGS("Đơn đặt sân"),
+    SUPPLIERS("Nhà cung cấp"),
+    TOURNAMENTS("Quản lý Giải đấu"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -187,6 +193,16 @@ fun OwnerDashboardScreen(
     var editingInventoryItem by remember { mutableStateOf<InventoryItemModel?>(null) }
     var pendingDeleteInventoryItem by remember { mutableStateOf<InventoryItemModel?>(null) }
 
+    var suppliers by remember { mutableStateOf<List<com.example.easysport.data.model.OwnerSupplierItem>>(emptyList()) }
+    var showSupplierForm by remember { mutableStateOf(false) }
+    var editingSupplier by remember { mutableStateOf<com.example.easysport.data.model.OwnerSupplierItem?>(null) }
+    var pendingDeleteSupplier by remember { mutableStateOf<com.example.easysport.data.model.OwnerSupplierItem?>(null) }
+
+    var tournaments by remember { mutableStateOf<List<com.example.easysport.data.model.OwnerTournamentItem>>(emptyList()) }
+    var showTournamentForm by remember { mutableStateOf(false) }
+    var editingTournament by remember { mutableStateOf<com.example.easysport.data.model.OwnerTournamentItem?>(null) }
+    var pendingDeleteTournament by remember { mutableStateOf<com.example.easysport.data.model.OwnerTournamentItem?>(null) }
+
     fun refreshAll(
         targetWeek: String? = weekStart,
         targetPeriod: String = selectedPeriod,
@@ -212,6 +228,8 @@ fun OwnerDashboardScreen(
             StaffOwnerApiClient.getOwnerStaffList().onSuccess { staffAccounts = it }
             StaffOwnerApiClient.getOwnerInventory(targetInvBranch).onSuccess { inventoryData = it }
             StaffOwnerApiClient.getOwnerInventoryStats(targetInvBranch, targetInvPeriod).onSuccess { inventoryStats = it }
+            runCatching { StaffOwnerApiClient.getOwnerSuppliers() }.onSuccess { suppliers = it }
+            runCatching { StaffOwnerApiClient.getOwnerTournaments() }.onSuccess { tournaments = it }
             isRefreshing = false
         }
     }
@@ -290,6 +308,8 @@ fun OwnerDashboardScreen(
                     overview = overview,
                     pendingReports = pendingReportCount,
                     lowStockCount = lowStockCount,
+                    supplierCount = suppliers.size,
+                    tournamentCount = tournaments.count { it.status == "UPCOMING" || it.status == "ONGOING" },
                     onNavigate = { currentScreen = it },
                 )
                 OwnerScreen.ANALYTICS -> OwnerAnalyticsScreen(
@@ -429,8 +449,184 @@ fun OwnerDashboardScreen(
                     }
                 )
                 OwnerScreen.BOOKINGS -> OwnerBookingsScreen(overview = overview)
+                OwnerScreen.SUPPLIERS -> OwnerSuppliersTab(
+                    suppliers = suppliers,
+                    onAddSupplier = {
+                        editingSupplier = null
+                        showSupplierForm = true
+                    },
+                    onEditSupplier = { s ->
+                        editingSupplier = s
+                        showSupplierForm = true
+                    },
+                    onDeleteSupplier = { pendingDeleteSupplier = it },
+                    onQuickRestockLinkedItem = { itemId ->
+                        val found = inventoryData?.items?.firstOrNull { it.id == itemId }
+                        if (found != null) {
+                            restockInitialQty = 24
+                            restockTarget = found
+                        } else {
+                            currentScreen = OwnerScreen.INVENTORY
+                        }
+                    },
+                )
+                OwnerScreen.TOURNAMENTS -> OwnerTournamentsTab(
+                    tournaments = tournaments,
+                    onAddTournament = {
+                        editingTournament = null
+                        showTournamentForm = true
+                    },
+                    onEditTournament = { t ->
+                        editingTournament = t
+                        showTournamentForm = true
+                    },
+                    onDeleteTournament = { pendingDeleteTournament = it },
+                    onAddTeam = { tourId, teamName, capName, capPhone, feePaid, note ->
+                        scope.launch {
+                            runCatching {
+                                StaffOwnerApiClient.addTournamentTeam(tourId, teamName, capName, capPhone, feePaid, note)
+                            }.onSuccess { updated ->
+                                tournaments = tournaments.map { if (it.id == updated.id) updated else it }
+                                Toast.makeText(context, "Đã thêm đội $teamName", Toast.LENGTH_SHORT).show()
+                            }.onFailure { err ->
+                                Toast.makeText(context, err.message ?: "Không thể thêm đội", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    onToggleTeamFee = { tourId, teamId ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.toggleTournamentTeamFee(tourId, teamId) }
+                                .onSuccess { updated ->
+                                    tournaments = tournaments.map { if (it.id == updated.id) updated else it }
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không cập nhật được lệ phí", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    onDeleteTeam = { tourId, teamId ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.deleteTournamentTeam(tourId, teamId) }
+                                .onSuccess { updated ->
+                                    tournaments = tournaments.map { if (it.id == updated.id) updated else it }
+                                    Toast.makeText(context, "Đã xóa đội khỏi giải", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không xóa được đội", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                )
             }
         }
+    }
+
+    if (showSupplierForm) {
+        SupplierFormDialog(
+            initial = editingSupplier,
+            onDismiss = { showSupplierForm = false },
+            onSave = { name, phone, email, address, category, notes, active ->
+                scope.launch {
+                    runCatching {
+                        val ed = editingSupplier
+                        if (ed == null) {
+                            StaffOwnerApiClient.createOwnerSupplier(name, phone, email, address, category, notes, active)
+                        } else {
+                            StaffOwnerApiClient.updateOwnerSupplier(ed.id, name, phone, email, address, category, notes, active)
+                        }
+                    }.onSuccess {
+                        showSupplierForm = false
+                        Toast.makeText(context, "Đã lưu nhà cung cấp", Toast.LENGTH_SHORT).show()
+                        refreshAll()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Không thể lưu nhà cung cấp", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+        )
+    }
+
+    pendingDeleteSupplier?.let { sup ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSupplier = null },
+            containerColor = Color.White,
+            title = { Text("Xóa nhà cung cấp?", fontWeight = FontWeight.Bold, color = EsColors.Title) },
+            text = { Text("Bạn chắc chắn muốn xóa nhà cung cấp \"${sup.name}\"?", color = EsColors.Body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = sup
+                    pendingDeleteSupplier = null
+                    scope.launch {
+                        runCatching { StaffOwnerApiClient.deleteOwnerSupplier(target.id) }
+                            .onSuccess {
+                                Toast.makeText(context, "Đã xóa nhà cung cấp", Toast.LENGTH_SHORT).show()
+                                refreshAll()
+                            }
+                            .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Xóa", color = EsColors.Danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSupplier = null }) { Text("Hủy", color = EsColors.Primary) }
+            },
+        )
+    }
+
+    if (showTournamentForm) {
+        TournamentFormSheet(
+            initial = editingTournament,
+            courts = courts,
+            defaultContactPhone = currentUser?.phone ?: "",
+            onDismiss = { showTournamentForm = false },
+            onSave = { title, courtId, startsAt, endsAt, maxTeams, entryFee, prizePool, contactPhone, description, sportType, formatType ->
+                scope.launch {
+                    runCatching {
+                        val ed = editingTournament
+                        if (ed == null) {
+                            StaffOwnerApiClient.createOwnerTournament(
+                                title, courtId, startsAt, endsAt, maxTeams, entryFee, prizePool, contactPhone, description, sportType, formatType
+                            )
+                        } else {
+                            StaffOwnerApiClient.updateOwnerTournament(
+                                ed.id, title, courtId, startsAt, endsAt, maxTeams, entryFee, prizePool, contactPhone, description, sportType, formatType
+                            )
+                        }
+                    }.onSuccess {
+                        showTournamentForm = false
+                        Toast.makeText(context, "Đã lưu giải đấu thành công", Toast.LENGTH_SHORT).show()
+                        refreshAll()
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "Không thể lưu giải đấu", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+        )
+    }
+
+    pendingDeleteTournament?.let { tour ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteTournament = null },
+            containerColor = Color.White,
+            title = { Text("Xóa giải đấu?", fontWeight = FontWeight.Bold, color = EsColors.Title) },
+            text = { Text("Bạn chắc chắn muốn xóa giải đấu \"${tour.title}\"?", color = EsColors.Body) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = tour
+                    pendingDeleteTournament = null
+                    scope.launch {
+                        runCatching { StaffOwnerApiClient.deleteOwnerTournament(target.id) }
+                            .onSuccess {
+                                Toast.makeText(context, "Đã xóa giải đấu", Toast.LENGTH_SHORT).show()
+                                refreshAll()
+                            }
+                            .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Xóa", color = EsColors.Danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteTournament = null }) { Text("Hủy", color = EsColors.Primary) }
+            },
+        )
     }
 
     if (showProfileDialog) {
@@ -792,6 +988,11 @@ fun OwnerDashboardScreen(
         RestockInventoryDialog(
             item = target,
             initialQuantity = restockInitialQty,
+            suppliers = suppliers,
+            onQuickAddSupplier = {
+                editingSupplier = null
+                showSupplierForm = true
+            },
             onDismiss = { restockTarget = null },
             onConfirm = { qty, cost, note, sup ->
                 restockTarget = null
@@ -867,6 +1068,11 @@ fun OwnerDashboardScreen(
             existing = editingInventoryItem,
             branches = overview?.branchRevenues ?: emptyList(),
             defaultBranchId = inventoryBranchId,
+            suppliers = suppliers,
+            onQuickAddSupplier = {
+                editingSupplier = null
+                showSupplierForm = true
+            },
             onDismiss = {
                 showInventoryForm = false
                 editingInventoryItem = null
@@ -935,6 +1141,8 @@ private fun OwnerHomeHub(
     overview: OwnerOverviewData?,
     pendingReports: Int,
     lowStockCount: Int,
+    supplierCount: Int,
+    tournamentCount: Int,
     onNavigate: (OwnerScreen) -> Unit,
 ) {
     val cashVal = (overview?.cashRevenue ?: 0L).coerceAtLeast(0L)
@@ -995,6 +1203,24 @@ private fun OwnerHomeHub(
             icon = Icons.AutoMirrored.Rounded.EventNote,
             iconColor = ProColors.Primary,
             iconBg = ProColors.PrimarySoft,
+        ),
+        OwnerMenuOption(
+            screen = OwnerScreen.SUPPLIERS,
+            title = "Nhà cung cấp",
+            subtitle = "$supplierCount đối tác hàng hóa & vật tư",
+            icon = Icons.Rounded.LocalShipping,
+            iconColor = Color(0xFF0D9488),
+            iconBg = Color(0xFFCCFBF1),
+        ),
+        OwnerMenuOption(
+            screen = OwnerScreen.TOURNAMENTS,
+            title = "Giải đấu",
+            subtitle = "$tournamentCount giải sắp / đang diễn ra",
+            icon = Icons.Rounded.EmojiEvents,
+            iconColor = Color(0xFFD97706),
+            iconBg = Color(0xFFFEF3C7),
+            badgeCount = tournamentCount,
+            badgeColor = ProColors.Amber,
         ),
     )
 
@@ -2556,128 +2782,48 @@ private fun OwnerReportsTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CashboxCalendarPickerDialog(
     initialDate: LocalDate,
-    datesWithReports: Set<LocalDate>,
+    @Suppress("UNUSED_PARAMETER") datesWithReports: Set<LocalDate>,
     onDismiss: () -> Unit,
     onSelectDate: (LocalDate) -> Unit,
 ) {
-    val today = remember { LocalDate.now() }
-    var currentYm by remember { mutableStateOf(YearMonth.from(initialDate)) }
-    var tempSelected by remember { mutableStateOf(initialDate) }
+    val initialMillis = remember(initialDate) {
+        initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 
-    AlertDialog(
+    DatePickerDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { currentYm = currentYm.minusMonths(1) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tháng trước", tint = ProColors.Ink)
-                }
-                Text(
-                    text = "Tháng ${currentYm.monthValue}, ${currentYm.year}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = ProColors.Ink
-                )
-                IconButton(onClick = { currentYm = currentYm.plusMonths(1) }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Tháng sau", tint = ProColors.Ink)
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth()) {
-                    listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEach { h ->
-                        Text(
-                            text = h,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ProColors.Muted
-                        )
-                    }
-                }
-                val daysInMonth = currentYm.lengthOfMonth()
-                val firstOffset = currentYm.atDay(1).dayOfWeek.value - 1
-                val totalCells = ((firstOffset + daysInMonth + 6) / 7) * 7
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (row in 0 until (totalCells / 7)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (col in 0 until 7) {
-                                val dayNum = row * 7 + col - firstOffset + 1
-                                if (dayNum in 1..daysInMonth) {
-                                    val d = currentYm.atDay(dayNum)
-                                    val isSel = d == tempSelected
-                                    val isToday = d == today
-                                    val hasReport = d in datesWithReports
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                when {
-                                                    isSel -> ProColors.Primary
-                                                    isToday -> ProColors.PrimarySoft
-                                                    else -> Color.Transparent
-                                                }
-                                            )
-                                            .clickable { tempSelected = d }
-                                            .padding(vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = dayNum.toString(),
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSel || isToday) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSel) Color.White else ProColors.Ink
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    when {
-                                                        !hasReport -> Color.Transparent
-                                                        isSel -> Color.White
-                                                        else -> ProColors.Emerald
-                                                    }
-                                                )
-                                        )
-                                    }
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-                Text(
-                    text = "Chấm xanh lá là ngày có dữ liệu báo cáo bàn giao két.",
-                    fontSize = 11.sp,
-                    color = ProColors.Muted
-                )
-            }
-        },
         confirmButton = {
-            Button(
-                onClick = { onSelectDate(tempSelected) },
-                colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary)
+            TextButton(
+                onClick = {
+                    val millis = datePickerState.selectedDateMillis ?: initialMillis
+                    val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+                    onSelectDate(picked)
+                },
             ) {
-                Text("Xem ngày này")
+                Text("Xem ngày này", fontWeight = FontWeight.Bold, color = ProColors.Primary)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Đóng") }
-        }
-    )
+            TextButton(onClick = onDismiss) { Text("Hủy") }
+        },
+    ) {
+        DatePicker(
+            state = datePickerState,
+            title = {
+                Text(
+                    text = "Chọn ngày xem két tiền",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 24.dp, top = 16.dp),
+                )
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2780,10 +2926,77 @@ private fun AssignShiftBottomSheet(
                 }
             }
 
+            var showShiftDatePicker by remember { mutableStateOf(false) }
+            val dateFmtAssign = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+            val todayAssignStr = remember { LocalDate.now().format(dateFmtAssign) }
+            val tomorrowAssignStr = remember { LocalDate.now().plusDays(1).format(dateFmtAssign) }
+
             Text("1. Ngày làm việc:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                items(dateOptions) { (d, label) ->
-                    FilterChip(selected = selectedDate == d, onClick = { selectedDate = d }, label = { Text(label) })
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showShiftDatePicker = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFEEF4FF),
+                    border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.4f)),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Ngày trực (bấm mở lịch)", fontSize = 11.sp, color = ProColors.SubInk)
+                            Text(selectedDate, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ProColors.Primary)
+                        }
+                    }
+                }
+                FilterChip(
+                    selected = selectedDate == todayAssignStr,
+                    onClick = { selectedDate = todayAssignStr },
+                    label = { Text("Hôm nay", fontSize = 12.sp) },
+                )
+                FilterChip(
+                    selected = selectedDate == tomorrowAssignStr,
+                    onClick = { selectedDate = tomorrowAssignStr },
+                    label = { Text("Ngày mai", fontSize = 12.sp) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+
+            if (showShiftDatePicker) {
+                val parsed = remember(selectedDate) {
+                    runCatching { LocalDate.parse(selectedDate, dateFmtAssign) }.getOrElse { LocalDate.now() }
+                }
+                val initMillis = remember(parsed) {
+                    parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                }
+                val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+                DatePickerDialog(
+                    onDismissRequest = { showShiftDatePicker = false },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val ms = dpState.selectedDateMillis ?: initMillis
+                                val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                                selectedDate = picked.format(dateFmtAssign)
+                                showShiftDatePicker = false
+                            },
+                        ) { Text("Chọn ngày", fontWeight = FontWeight.Bold, color = ProColors.Primary) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showShiftDatePicker = false }) { Text("Hủy") }
+                    },
+                ) {
+                    DatePicker(state = dpState)
                 }
             }
 

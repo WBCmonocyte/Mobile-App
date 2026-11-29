@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.BranchRevenueItem
 import com.example.easysport.data.model.InventoryItemModel
+import com.example.easysport.data.model.OwnerSupplierItem
 import com.example.easysport.data.model.InventoryTransactionModel
 import com.example.easysport.data.model.OwnerInventoryData
 import com.example.easysport.data.model.OwnerInventoryStatsData
@@ -586,74 +587,187 @@ internal fun OwnerInventoryTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RestockInventoryDialog(
     item: InventoryItemModel,
     initialQuantity: Int = 24,
+    suppliers: List<OwnerSupplierItem> = emptyList(),
+    onQuickAddSupplier: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (quantity: Int, unitCost: Int, note: String, supplierName: String) -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var qtyText by remember(item.id, initialQuantity) { mutableStateOf(initialQuantity.toString()) }
     var costText by remember(item.id) { mutableStateOf(item.importPrice.toString()) }
     var supplierName by remember(item.id) { mutableStateOf(item.supplierName) }
     var note by remember(item.id) { mutableStateOf("Nhập thêm hàng vào kho") }
 
-    AlertDialog(
+    val qty = qtyText.toIntOrNull() ?: 0
+    val cost = costText.toIntOrNull() ?: item.importPrice
+    val totalSpend = qty.toLong() * cost.toLong()
+    val stockAfter = item.stockQuantity + qty
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = { Text("Nhập kho: ${item.name}", fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 16.sp) },
-        text = {
+        sheetState = sheetState,
+        containerColor = ProColors.Canvas,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Nhập kho: ${item.name}", fontWeight = FontWeight.Bold, fontSize = 17.5.sp, color = ProColors.Ink)
+                    Text("Tồn hiện tại: ${item.stockQuantity} ${item.unit} · ${item.courtName}", fontSize = 12.sp, color = ProColors.SubInk)
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = ProColors.Muted)
+                }
+            }
+            HorizontalDivider(color = ProColors.Border)
+
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Tồn hiện tại: ${item.stockQuantity} ${item.unit} · ${item.courtName}", fontSize = 12.5.sp, color = ProColors.SubInk)
-                OutlinedTextField(
-                    value = qtyText,
-                    onValueChange = { qtyText = it.filter(Char::isDigit) },
-                    label = { Text("Số lượng nhập thêm (${item.unit})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = costText,
-                    onValueChange = { costText = it.filter(Char::isDigit) },
-                    label = { Text("Giá vốn nhập (đ / ${item.unit})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = supplierName,
-                    onValueChange = { supplierName = it },
-                    label = { Text("Nhà cung cấp") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Ghi chú phiếu nhập") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // SECTION 1: SỐ LƯỢNG & GIÁ VỐN
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("1. Số lượng & Giá vốn nhập", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(12, 24, 48, 100).forEach { preset ->
+                                val sel = qty == preset
+                                FilterChip(
+                                    selected = sel,
+                                    onClick = { qtyText = preset.toString() },
+                                    label = { Text("+$preset", fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ProColors.Primary,
+                                        selectedLabelColor = Color.White,
+                                    ),
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = qtyText,
+                                onValueChange = { qtyText = it.filter(Char::isDigit) },
+                                label = { Text("Số lượng (${item.unit})") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = costText,
+                                onValueChange = { costText = it.filter(Char::isDigit) },
+                                label = { Text("Giá vốn (đ/${item.unit})") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Surface(
+                            color = Color(0xFFEEF4FF),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text("Thành tiền phiếu nhập", fontSize = 11.5.sp, color = ProColors.SubInk)
+                                    Text("Tồn sau nhập: $stockAfter ${item.unit}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ProColors.Ink)
+                                }
+                                Text(
+                                    "${String.format("%,d", totalSpend).replace(',', '.')} đ",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = ProColors.Primary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 2: NHÀ CUNG CẤP & GHI CHÚ
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("2. Nhà cung cấp & Ghi chú phiếu nhập", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        SupplierPickerField(
+                            selectedSupplierName = supplierName,
+                            suppliers = suppliers,
+                            onSelectSupplier = { supplierName = it },
+                            onQuickAddSupplier = onQuickAddSupplier,
+                            label = "Chọn nhà cung cấp",
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Nhập định kỳ tuần", "Bổ sung hàng sắp hết", "Nhập hàng cuối tuần").forEach { preset ->
+                                item {
+                                    AssistChip(onClick = { note = preset }, label = { Text(preset, fontSize = 11.5.sp) })
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            label = { Text("Ghi chú phiếu nhập") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
-        },
-        confirmButton = {
-            val qty = qtyText.toIntOrNull() ?: 0
-            val cost = costText.toIntOrNull() ?: item.importPrice
-            TextButton(
-                enabled = qty > 0,
-                onClick = { onConfirm(qty, cost, note.trim(), supplierName.trim()) }
+
+            HorizontalDivider(color = ProColors.Border)
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Xác nhận nhập", color = EsColors.Primary, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.35f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Hủy", fontWeight = FontWeight.SemiBold) }
+                Button(
+                    enabled = qty > 0,
+                    onClick = { onConfirm(qty, cost, note.trim(), supplierName.trim()) },
+                    modifier = Modifier.weight(0.65f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) {
+                    Text("Xác nhận nhập kho", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Hủy", color = EsColors.Body) }
         }
-    )
+    }
 }
 
 @Composable
@@ -845,11 +959,14 @@ internal fun AdjustInventoryDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryItemFormDialog(
     existing: InventoryItemModel?,
     branches: List<BranchRevenueItem>,
     defaultBranchId: String?,
+    suppliers: List<OwnerSupplierItem> = emptyList(),
+    onQuickAddSupplier: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (
         courtId: String,
@@ -865,6 +982,7 @@ internal fun InventoryItemFormDialog(
         supplierName: String,
     ) -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedCourtId by remember {
         mutableStateOf(existing?.courtId ?: defaultBranchId ?: branches.firstOrNull()?.courtId ?: "court_thanh_phat")
     }
@@ -879,139 +997,262 @@ internal fun InventoryItemFormDialog(
     var barcode by remember { mutableStateOf(existing?.barcode ?: "") }
     var supplierName by remember { mutableStateOf(existing?.supplierName ?: "") }
 
-    AlertDialog(
+    val imp = importPriceText.toIntOrNull() ?: 0
+    val sell = sellPriceText.toIntOrNull() ?: 0
+    val stk = stockText.toIntOrNull() ?: 0
+    val minA = minAlertText.toIntOrNull() ?: 10
+    val grossProfit = sell - imp
+    val marginPct = if (sell > 0) ((grossProfit * 100.0) / sell).toInt() else 0
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = {
-            Text(
-                if (existing == null) "Thêm mặt hàng vào kho" else "Sửa thông tin mặt hàng",
-                fontWeight = FontWeight.Bold,
-                color = EsColors.Title,
-                fontSize = 16.sp
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        sheetState = sheetState,
+        containerColor = ProColors.Canvas,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (existing == null && branches.isNotEmpty()) {
-                    Text("Chi nhánh", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(branches) { b ->
-                            FilterChip(
-                                selected = selectedCourtId == b.courtId,
-                                onClick = { selectedCourtId = b.courtId },
-                                label = { Text(b.courtName, fontSize = 11.5.sp) }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (existing == null) "Thêm mặt hàng vào kho" else "Chỉnh sửa mặt hàng",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = ProColors.Ink,
+                    )
+                    Text(
+                        "Thiết lập giá vốn, giá bán POS và nhà cung cấp chuẩn",
+                        fontSize = 12.sp,
+                        color = ProColors.SubInk,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = ProColors.Muted)
+                }
+            }
+            HorizontalDivider(color = ProColors.Border)
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // SECTION 1: THÔNG TIN HÀNG HÓA
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("1. Thông tin sản phẩm", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        if (existing == null && branches.isNotEmpty()) {
+                            Text("Chi nhánh lưu kho", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ProColors.SubInk)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(branches) { b ->
+                                    val sel = selectedCourtId == b.courtId
+                                    FilterChip(
+                                        selected = sel,
+                                        onClick = { selectedCourtId = b.courtId },
+                                        label = { Text(b.courtName, fontSize = 11.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = ProColors.Primary,
+                                            selectedLabelColor = Color.White,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Tên mặt hàng *") },
+                            placeholder = { Text("VD: Nước điện giải Revive Chanh Muối") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("DRINK" to "🥤 Đồ uống", "EQUIPMENT" to "⚽ Dụng cụ", "ACCESSORY" to "🎽 Phụ kiện").forEach { (code, label) ->
+                                val sel = category == code
+                                FilterChip(
+                                    selected = sel,
+                                    onClick = { category = code },
+                                    label = { Text(label, fontSize = 11.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ProColors.Primary,
+                                        selectedLabelColor = Color.White,
+                                    ),
+                                )
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("chai", "lon", "hộp", "ống", "cái", "bộ").forEach { u ->
+                                item {
+                                    AssistChip(onClick = { unit = u }, label = { Text(u, fontSize = 11.5.sp) })
+                                }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = unit,
+                                onValueChange = { unit = it },
+                                label = { Text("Đơn vị tính *") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = minAlertText,
+                                onValueChange = { minAlertText = it.filter(Char::isDigit) },
+                                label = { Text("Cảnh báo tồn <=") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tên mặt hàng (vd: Nước tăng lực Sting)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("DRINK" to "Đồ uống", "EQUIPMENT" to "Dụng cụ", "ACCESSORY" to "Phụ kiện").forEach { (code, label) ->
-                        FilterChip(
-                            selected = category == code,
-                            onClick = { category = code },
-                            label = { Text(label, fontSize = 11.sp) }
+
+                // SECTION 2: GIÁ VỐN, GIÁ BÁN & LỢI NHUẬN
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("2. Giá vốn, Giá bán & Tồn kho", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = importPriceText,
+                                onValueChange = { importPriceText = it.filter(Char::isDigit) },
+                                label = { Text("Giá nhập (đ)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = sellPriceText,
+                                onValueChange = { sellPriceText = it.filter(Char::isDigit) },
+                                label = { Text("Giá bán POS (đ)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Surface(
+                            color = if (grossProfit >= 0) ProColors.EmeraldBg else ProColors.RoseBg,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Lãi gộp ước tính / $unit", fontSize = 12.sp, color = ProColors.Ink)
+                                Text(
+                                    "${grossProfit.vnd()} đ ($marginPct%)",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (grossProfit >= 0) ProColors.Emerald else ProColors.Rose,
+                                )
+                            }
+                        }
+                        if (existing == null) {
+                            OutlinedTextField(
+                                value = stockText,
+                                onValueChange = { stockText = it.filter(Char::isDigit) },
+                                label = { Text("Số lượng tồn ban đầu") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                // SECTION 3: MÃ SKU & NHÀ CUNG CẤP
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("3. Mã quản lý & Nhà cung cấp", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = sku,
+                                onValueChange = { sku = it },
+                                label = { Text("Mã SKU") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = barcode,
+                                onValueChange = { barcode = it },
+                                label = { Text("Mã vạch") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        SupplierPickerField(
+                            selectedSupplierName = supplierName,
+                            suppliers = suppliers,
+                            onSelectSupplier = { supplierName = it },
+                            onQuickAddSupplier = onQuickAddSupplier,
+                            label = "Nhà cung cấp (chọn từ danh mục)",
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = unit,
-                        onValueChange = { unit = it },
-                        label = { Text("Đơn vị") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = minAlertText,
-                        onValueChange = { minAlertText = it.filter(Char::isDigit) },
-                        label = { Text("Cảnh báo <=") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = importPriceText,
-                        onValueChange = { importPriceText = it.filter(Char::isDigit) },
-                        label = { Text("Giá nhập (đ)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = sellPriceText,
-                        onValueChange = { sellPriceText = it.filter(Char::isDigit) },
-                        label = { Text("Giá bán (đ)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (existing == null) {
-                    OutlinedTextField(
-                        value = stockText,
-                        onValueChange = { stockText = it.filter(Char::isDigit) },
-                        label = { Text("Số lượng tồn ban đầu") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = sku,
-                        onValueChange = { sku = it },
-                        label = { Text("Mã SKU") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = barcode,
-                        onValueChange = { barcode = it },
-                        label = { Text("Mã vạch") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                OutlinedTextField(
-                    value = supplierName,
-                    onValueChange = { supplierName = it },
-                    label = { Text("Nhà cung cấp") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
-        },
-        confirmButton = {
-            val imp = importPriceText.toIntOrNull() ?: 0
-            val sell = sellPriceText.toIntOrNull() ?: 0
-            val stk = stockText.toIntOrNull() ?: 0
-            val minA = minAlertText.toIntOrNull() ?: 10
-            TextButton(
-                enabled = name.trim().isNotEmpty() && unit.trim().isNotEmpty(),
-                onClick = {
-                    onSave(
-                        selectedCourtId, name.trim(), category, unit.trim(),
-                        imp, sell, stk, minA, sku.trim(), barcode.trim(), supplierName.trim()
-                    )
-                }
+
+            HorizontalDivider(color = ProColors.Border)
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(if (existing == null) "Thêm vào kho" else "Lưu thay đổi", color = EsColors.Primary, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.35f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Hủy", fontWeight = FontWeight.SemiBold) }
+                Button(
+                    enabled = name.trim().isNotEmpty() && unit.trim().isNotEmpty(),
+                    onClick = {
+                        onSave(
+                            selectedCourtId, name.trim(), category, unit.trim(),
+                            imp, sell, stk, minA, sku.trim(), barcode.trim(), supplierName.trim()
+                        )
+                    },
+                    modifier = Modifier.weight(0.65f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) {
+                    Text(
+                        if (existing == null) "Thêm vào kho" else "Lưu thay đổi",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Hủy", color = EsColors.Body) }
         }
-    )
+    }
 }
