@@ -3,6 +3,21 @@ package com.example.easysport.ui.home
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,13 +67,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.Booking
 import com.example.easysport.data.model.Court
+import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.ui.common.CourtImage
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsLogoMark
+import com.example.easysport.ui.common.EsMotion
+import com.example.easysport.ui.common.LanguageTogglePill
+import com.example.easysport.ui.common.LocalAppLanguage
 import com.example.easysport.ui.common.RatingRow
 import com.example.easysport.ui.common.icon
 import com.example.easysport.ui.common.oneDecimal
+import com.example.easysport.ui.common.tr
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -78,6 +98,7 @@ fun HomeScreen(
     upcoming: Booking? = null,
     allBookings: List<Booking> = emptyList(),
     bookingDates: Set<LocalDate> = emptySet(),
+    unreadNotificationCount: Int = 0,
     isRefreshing: Boolean = false,
     errorMessage: String? = null,
     onRefresh: () -> Unit = {},
@@ -113,6 +134,7 @@ fun HomeScreen(
         ) {
             Spacer(Modifier.height(12.dp))
             HomeHeader(
+                unreadNotificationCount = unreadNotificationCount,
                 onNotifications = onNotifications,
                 onOpenProfile = onOpenProfile,
             )
@@ -132,9 +154,17 @@ fun HomeScreen(
                 }
             )
 
-            if (currentDayBooking != null) {
-                Spacer(Modifier.height(16.dp))
-                UpcomingCard(currentDayBooking) { onOpenBooking(currentDayBooking.id) }
+            AnimatedVisibility(
+                visible = currentDayBooking != null,
+                enter = expandVertically(tween(260, easing = EsMotion.SmoothEasing)) + fadeIn(tween(220)),
+                exit = shrinkVertically(tween(200, easing = EsMotion.SmoothEasing)) + fadeOut(tween(150)),
+            ) {
+                currentDayBooking?.let { booking ->
+                    Column {
+                        Spacer(Modifier.height(16.dp))
+                        UpcomingCard(booking) { onOpenBooking(booking.id) }
+                    }
+                }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -156,8 +186,8 @@ fun HomeScreen(
                         Icon(Icons.Outlined.EventRepeat, contentDescription = null, tint = EsColors.Primary, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("Lịch cố định", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = EsColors.Title)
-                            Text("Gói 3 tháng · 12 buổi", fontSize = 11.5.sp, color = EsColors.Body)
+                            Text(tr("Lịch cố định", "Recurring"), fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = EsColors.Title)
+                            Text(tr("Gói 3 tháng · 12 buổi", "3 months · 12 sessions"), fontSize = 11.5.sp, color = EsColors.Body)
                         }
                     }
                 }
@@ -175,8 +205,8 @@ fun HomeScreen(
                         Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = null, tint = EsColors.Success, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("Ví EasySport", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = EsColors.Title)
-                            Text("Số dư & hoàn tiền", fontSize = 11.5.sp, color = EsColors.Body)
+                            Text(tr("Ví EasySport", "EasySport Wallet"), fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = EsColors.Title)
+                            Text(tr("Số dư & hoàn tiền", "Balance & refunds"), fontSize = 11.5.sp, color = EsColors.Body)
                         }
                     }
                 }
@@ -207,6 +237,7 @@ fun HomeScreen(
 // ---------------------------------------------------------------------
 @Composable
 private fun HomeHeader(
+    unreadNotificationCount: Int,
     onNotifications: () -> Unit,
     onOpenProfile: () -> Unit = {},
 ) {
@@ -221,30 +252,44 @@ private fun HomeHeader(
         ) {
             EsLogoMark(markSize = 40.dp)
             Spacer(Modifier.width(12.dp))
-            Text("Easy Sport", color = EsColors.Title, fontSize = 28.sp, fontWeight = FontWeight.Normal)
+            Text("Easy Sport", color = EsColors.Title, fontSize = 26.sp, fontWeight = FontWeight.Normal)
         }
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(EsColors.Surface)
-                .clickable(onClick = onNotifications),
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Outlined.Notifications, "Thông báo", tint = EsColors.Title, modifier = Modifier.size(24.dp))
+            LanguageTogglePill(compact = true)
             Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 11.dp)
-                    .size(8.dp)
-                    .background(EsColors.Primary, CircleShape),
-            )
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(EsColors.Surface)
+                    .clickable(onClick = onNotifications),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Notifications, tr("Thông báo", "Notifications"), tint = EsColors.Title, modifier = Modifier.size(23.dp))
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = unreadNotificationCount > 0,
+                    enter = scaleIn(tween(200)) + fadeIn(tween(180)),
+                    exit = scaleOut(tween(150)) + fadeOut(tween(150)),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .background(EsColors.Primary, CircleShape),
+                    )
+                }
+            }
         }
     }
 }
 
 // ---------------------------------------------------------------------
-private val DAY_LABELS = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+private val DAY_LABELS_VI = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
+private val DAY_LABELS_EN = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 @Composable
 private fun CalendarSection(
@@ -252,6 +297,7 @@ private fun CalendarSection(
     selectedDate: LocalDate,
     onDateSelected: (LocalDate) -> Unit,
 ) {
+    val dayLabels = if (LocalAppLanguage.current == com.example.easysport.data.repository.AppLanguage.EN) DAY_LABELS_EN else DAY_LABELS_VI
     val today = remember { LocalDate.now() }
     val weekStart = remember(selectedDate) {
         selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -266,7 +312,7 @@ private fun CalendarSection(
     ) {
         if (weekMode) {
             Text(
-                text = "Tháng ${selectedDate.monthValue}, ${selectedDate.year}",
+                text = tr("Tháng ${selectedDate.monthValue}, ${selectedDate.year}", "Month ${selectedDate.monthValue}, ${selectedDate.year}"),
                 color = EsColors.Title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -277,10 +323,10 @@ private fun CalendarSection(
                     onClick = { currentYearMonth = currentYearMonth.minusMonths(1) },
                     modifier = Modifier.size(32.dp)
                 ) {
-                    Icon(Icons.Outlined.ChevronLeft, "Tháng trước", tint = EsColors.Title)
+                    Icon(Icons.Outlined.ChevronLeft, tr("Tháng trước", "Previous month"), tint = EsColors.Title)
                 }
                 Text(
-                    text = "Tháng ${currentYearMonth.monthValue}, ${currentYearMonth.year}",
+                    text = tr("Tháng ${currentYearMonth.monthValue}, ${currentYearMonth.year}", "Month ${currentYearMonth.monthValue}, ${currentYearMonth.year}"),
                     color = EsColors.Title,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -290,7 +336,7 @@ private fun CalendarSection(
                     onClick = { currentYearMonth = currentYearMonth.plusMonths(1) },
                     modifier = Modifier.size(32.dp)
                 ) {
-                    Icon(Icons.Outlined.ChevronRight, "Tháng sau", tint = EsColors.Title)
+                    Icon(Icons.Outlined.ChevronRight, tr("Tháng sau", "Next month"), tint = EsColors.Title)
                 }
             }
         }
@@ -299,35 +345,59 @@ private fun CalendarSection(
 
     Spacer(Modifier.height(14.dp))
 
-    if (weekMode) {
-        // Chế độ Tuần (7 ngày)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in 0..6) {
-                val date = weekStart.plusDays(i.toLong())
-                DayCell(
-                    label = DAY_LABELS[i],
-                    day = date.dayOfMonth,
-                    hasBooking = date in bookingDates,
-                    isSelected = date == selectedDate,
-                    onClick = { onDateSelected(date) },
-                    modifier = Modifier.weight(1f),
+    AnimatedContent(
+        targetState = weekMode,
+        transitionSpec = {
+            (fadeIn(tween(220, easing = EsMotion.SmoothEasing)) togetherWith
+                fadeOut(tween(160, easing = EsMotion.SmoothEasing)))
+                .using(SizeTransform(clip = false))
+        },
+        label = "calendarModeTransition"
+    ) { isWeek ->
+        if (isWeek) {
+            // Chế độ Tuần (7 ngày)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in 0..6) {
+                    val date = weekStart.plusDays(i.toLong())
+                    DayCell(
+                        label = dayLabels[i],
+                        day = date.dayOfMonth,
+                        hasBooking = date in bookingDates,
+                        isSelected = date == selectedDate,
+                        onClick = { onDateSelected(date) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            // Chế độ Tháng (Lưới toàn bộ các ngày trong tháng)
+            AnimatedContent(
+                targetState = currentYearMonth,
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    (slideInHorizontally(tween(240, easing = EsMotion.SmoothEasing)) { w -> if (forward) w / 4 else -w / 4 } +
+                        fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(tween(200, easing = EsMotion.SmoothEasing)) { w -> if (forward) -w / 6 else w / 6 } +
+                            fadeOut(tween(150)))
+                },
+                label = "monthGridTransition"
+            ) { month ->
+                MonthCalendarGrid(
+                    yearMonth = month,
+                    dayLabels = dayLabels,
+                    bookingDates = bookingDates,
+                    selectedDate = selectedDate,
+                    onDateSelected = onDateSelected
                 )
             }
         }
-    } else {
-        // Chế độ Tháng (Lưới toàn bộ các ngày trong tháng)
-        MonthCalendarGrid(
-            yearMonth = currentYearMonth,
-            bookingDates = bookingDates,
-            selectedDate = selectedDate,
-            onDateSelected = onDateSelected
-        )
     }
 }
 
 @Composable
 private fun MonthCalendarGrid(
     yearMonth: YearMonth,
+    dayLabels: List<String>,
     bookingDates: Set<LocalDate>,
     selectedDate: LocalDate,
     onDateSelected: (LocalDate) -> Unit,
@@ -347,7 +417,7 @@ private fun MonthCalendarGrid(
     ) {
         // Hàng tiêu đề thứ
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            DAY_LABELS.forEach { label ->
+            dayLabels.forEach { label ->
                 Text(
                     text = label,
                     modifier = Modifier.weight(1f),
@@ -424,23 +494,25 @@ private fun WeekMonthToggle(weekMode: Boolean, onChange: (Boolean) -> Unit) {
     ) {
         @Composable
         fun Segment(text: String, active: Boolean, onClick: () -> Unit) {
+            val bg by animateColorAsState(if (active) Color.White else Color.Transparent, tween(200), label = "wmBg")
+            val fg by animateColorAsState(if (active) EsColors.Primary else EsColors.Body, tween(200), label = "wmFg")
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(9.dp))
-                    .background(if (active) Color.White else Color.Transparent)
+                    .background(bg)
                     .clickable(onClick = onClick)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 Text(
                     text = text,
-                    color = if (active) EsColors.Primary else EsColors.Body,
+                    color = fg,
                     fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
         }
-        Segment("Tuần", weekMode) { onChange(true) }
-        Segment("Tháng", !weekMode) { onChange(false) }
+        Segment(tr("Tuần", "Week"), weekMode) { onChange(true) }
+        Segment(tr("Tháng", "Month"), !weekMode) { onChange(false) }
     }
 }
 
@@ -454,6 +526,16 @@ private fun DayCell(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val cellBg by animateColorAsState(
+        targetValue = if (hasBooking) EsColors.Primary else EsColors.Surface,
+        animationSpec = tween(200, easing = EsMotion.SmoothEasing),
+        label = "dayCellBg"
+    )
+    val dayColor by animateColorAsState(
+        targetValue = if (hasBooking) Color.White else EsColors.Title,
+        animationSpec = tween(180),
+        label = "dayCellFg"
+    )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = label,
@@ -468,14 +550,14 @@ private fun DayCell(
                 .height(46.dp)
                 .then(if (isSelected) Modifier.border(2.dp, Color(0xFFC3D6EC), shape) else Modifier)
                 .clip(shape)
-                .background(if (hasBooking) EsColors.Primary else EsColors.Surface)
+                .background(cellBg)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = "$day",
-                    color = if (hasBooking) Color.White else EsColors.Title,
+                    color = dayColor,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -545,9 +627,9 @@ private fun BookBanner(onClick: () -> Unit) {
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text("Đặt Sân", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Đặt Sân", "Book Court"), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(2.dp))
-            Text("Đặt sân · Sẵn sàng ra sân", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp)
+            Text(tr("Đặt sân · Sẵn sàng ra sân", "Book now · Ready to play"), color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp)
         }
         Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = Color.White)
     }
@@ -576,24 +658,35 @@ private fun SportChips(
     ) {
         SPORTS.forEach { sport ->
             val active = sport.label == selected.label
+            val chipBg by animateColorAsState(
+                targetValue = if (active) EsColors.Primary else EsColors.Surface,
+                animationSpec = tween(220, easing = EsMotion.SmoothEasing),
+                label = "sportChipBg"
+            )
+            val chipFg by animateColorAsState(
+                targetValue = if (active) Color.White else EsColors.Title,
+                animationSpec = tween(220, easing = EsMotion.SmoothEasing),
+                label = "sportChipFg"
+            )
             Row(
                 modifier = Modifier
                     .height(44.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (active) EsColors.Primary else EsColors.Surface)
+                    .background(chipBg)
                     .clickable { onSelect(sport) }
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val sportDisplay = LanguageStore.sportLabel(sport.label, LocalAppLanguage.current)
                 Icon(
-                    sport.icon, sport.label,
-                    tint = if (active) Color.White else EsColors.Title,
+                    sport.icon, sportDisplay,
+                    tint = chipFg,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = sport.label,
-                    color = if (active) Color.White else EsColors.Title,
+                    text = sportDisplay,
+                    color = chipFg,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -654,21 +747,22 @@ private fun NearbyCard(
         ) {
             Icon(Icons.Outlined.LocationOn, null, tint = EsColors.Primary, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(12.dp))
+            val sportDisplay = LanguageStore.sportLabel(selectedSport, LocalAppLanguage.current)
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Khám phá các sân gần đây",
+                    tr("Khám phá các sân gần đây", "Explore nearby courts"),
                     color = EsColors.Primary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Xem bản đồ các sân $selectedSport quanh bạn",
+                    tr("Xem bản đồ các sân $selectedSport quanh bạn", "View $sportDisplay courts near you on map"),
                     color = EsColors.Primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
-            Icon(Icons.Outlined.NorthEast, "Mở bản đồ", tint = EsColors.Primary, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.NorthEast, tr("Mở bản đồ", "Open map"), tint = EsColors.Primary, modifier = Modifier.size(22.dp))
         }
 
         Spacer(Modifier.height(14.dp))
@@ -676,8 +770,8 @@ private fun NearbyCard(
             Box(Modifier.size(6.dp).background(if (userLocation != null) EsColors.Primary else Color(0xFF94A3B8), CircleShape))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (userLocation != null) "Vị trí của bạn · ${com.example.easysport.util.CourtDistanceConstants.DISTANCE_ESTIMATE_NOTE}"
-                else "Bật định vị để tính khoảng cách sân gần bạn",
+                text = if (userLocation != null) tr("Vị trí của bạn · ${com.example.easysport.util.CourtDistanceConstants.DISTANCE_ESTIMATE_NOTE}", "Your location · Estimated distance")
+                else tr("Bật định vị để tính khoảng cách sân gần bạn", "Enable location to calculate court distances"),
                 color = EsColors.Body,
                 fontSize = 12.sp
             )
@@ -707,13 +801,15 @@ private fun NearbyCard(
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = onRefresh) {
-                    Text("Thử lại", color = EsColors.Primary)
+                    Text(tr("Thử lại", "Retry"), color = EsColors.Primary)
                 }
             }
         } else if (filtered.isEmpty()) {
+            val sportDisplay = LanguageStore.sportLabel(selectedSport, LocalAppLanguage.current)
             Spacer(Modifier.height(12.dp))
             Text(
-                if (userLocation != null) "Không có sân $selectedSport trong bán kính 5 km." else "Chưa có sân $selectedSport nào trong hệ thống.",
+                if (userLocation != null) tr("Không có sân $selectedSport trong bán kính 5 km.", "No $sportDisplay courts within 5 km.")
+                else tr("Chưa có sân $selectedSport nào trong hệ thống.", "No $sportDisplay courts available yet."),
                 color = EsColors.Body,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(vertical = 8.dp)

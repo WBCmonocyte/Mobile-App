@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.*
@@ -35,6 +36,8 @@ import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsLogoMark
+import com.example.easysport.ui.common.LanguageTogglePill
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
 
 @Composable
@@ -130,7 +133,7 @@ fun AccountScreen(
             onDismissRequest = { showLogoutDialog = false },
             title = {
                 Text(
-                    "Đăng xuất",
+                    tr("Đăng xuất", "Sign out"),
                     fontWeight = FontWeight.Bold,
                     color = EsColors.Title,
                     fontSize = 18.sp
@@ -138,7 +141,10 @@ fun AccountScreen(
             },
             text = {
                 Text(
-                    "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản EasySport?",
+                    tr(
+                        "Bạn có chắc chắn muốn đăng xuất khỏi tài khoản EasySport?",
+                        "Are you sure you want to sign out of your EasySport account?"
+                    ),
                     color = EsColors.Body,
                     fontSize = 15.sp
                 )
@@ -152,7 +158,7 @@ fun AccountScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = EsColors.Danger),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Đăng xuất", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(tr("Đăng xuất", "Sign out"), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -160,7 +166,7 @@ fun AccountScreen(
                     onClick = { showLogoutDialog = false },
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Hủy", color = EsColors.Title)
+                    Text(tr("Hủy", "Cancel"), color = EsColors.Title)
                 }
             },
             containerColor = Color.White,
@@ -197,7 +203,7 @@ private fun AccountHeader() {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = "Hồ sơ",
+            text = tr("Hồ sơ", "Profile"),
             color = EsColors.Title,
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
@@ -260,14 +266,14 @@ private fun UserProfileCard(user: User, onEditClick: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = user.name.ifBlank { "Khách hàng" },
+                        text = user.name.ifBlank { tr("Khách hàng", "Customer") },
                         color = EsColors.Title,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = user.phone.ifBlank { "Chưa có số điện thoại" },
+                        text = user.phone.ifBlank { tr("Chưa có số điện thoại", "No phone number") },
                         color = Color(0xFF64748B),
                         fontSize = 15.sp,
                     )
@@ -292,7 +298,7 @@ private fun UserProfileCard(user: User, onEditClick: () -> Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Chỉnh sửa hồ sơ",
+                    text = tr("Chỉnh sửa hồ sơ", "Edit profile"),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
@@ -307,7 +313,7 @@ private fun UserProfileCard(user: User, onEditClick: () -> Unit) {
 private fun PersonalInfoSection(user: User) {
     Column(Modifier.fillMaxWidth()) {
         Text(
-            text = "Thông tin cá nhân",
+            text = tr("Thông tin cá nhân", "Personal information"),
             color = EsColors.Title,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -321,15 +327,15 @@ private fun PersonalInfoSection(user: User) {
             border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
         ) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                InfoRow(label = "Họ và tên", value = user.name, isBold = true)
+                InfoRow(label = tr("Họ và tên", "Full name"), value = user.name, isBold = true)
                 HorizontalDivider(color = Color(0xFFEEF2F6))
-                InfoRow(label = "Ngày sinh", value = user.dateOfBirth)
+                InfoRow(label = tr("Ngày sinh", "Date of birth"), value = user.dateOfBirth)
                 HorizontalDivider(color = Color(0xFFEEF2F6))
-                InfoRow(label = "Số điện thoại", value = user.phone, isBold = true)
+                InfoRow(label = tr("Số điện thoại", "Phone"), value = user.phone, isBold = true)
                 HorizontalDivider(color = Color(0xFFEEF2F6))
                 InfoRow(label = "Email", value = user.email)
                 HorizontalDivider(color = Color(0xFFEEF2F6))
-                InfoRow(label = "Địa chỉ", value = user.address)
+                InfoRow(label = tr("Địa chỉ", "Address"), value = user.address)
             }
         }
     }
@@ -337,7 +343,7 @@ private fun PersonalInfoSection(user: User) {
 
 @Composable
 private fun InfoRow(label: String, value: String, isBold: Boolean = false) {
-    val displayValue = value.ifBlank { "Chưa cập nhật" }
+    val displayValue = value.ifBlank { tr("Chưa cập nhật", "Not updated") }
     val isFilled = value.isNotBlank()
 
     Row(
@@ -372,7 +378,7 @@ private fun AccountSection(
 ) {
     Column(Modifier.fillMaxWidth()) {
         Text(
-            text = "Tài khoản",
+            text = tr("Tài khoản", "Account"),
             color = EsColors.Title,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -386,33 +392,56 @@ private fun AccountSection(
             border = BorderStroke(1.dp, Color(0xFFF1F5F9)),
         ) {
             Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Language,
+                        contentDescription = null,
+                        tint = EsColors.Primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = tr("Ngôn ngữ", "Language"),
+                        color = EsColors.Title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LanguageTogglePill(compact = true)
+                }
+                HorizontalDivider(color = Color(0xFFEEF2F6), modifier = Modifier.padding(horizontal = 14.dp))
                 AccountMenuItem(
                     icon = Icons.Outlined.AccountBalanceWallet,
-                    title = "Ví EasySport",
+                    title = tr("Ví EasySport", "EasySport Wallet"),
                     onClick = onOpenWallet,
                 )
                 HorizontalDivider(color = Color(0xFFEEF2F6), modifier = Modifier.padding(horizontal = 14.dp))
                 AccountMenuItem(
                     icon = Icons.Outlined.EventRepeat,
-                    title = "Lịch cố định của tôi",
+                    title = tr("Lịch cố định của tôi", "My recurring packages"),
                     onClick = onOpenRecurring,
                 )
                 HorizontalDivider(color = Color(0xFFEEF2F6), modifier = Modifier.padding(horizontal = 14.dp))
                 AccountMenuItem(
                     icon = Icons.Outlined.CalendarMonth,
-                    title = "Lịch đặt sân của tôi",
+                    title = tr("Lịch đặt sân của tôi", "My bookings"),
                     onClick = onOpenBookings,
                 )
                 HorizontalDivider(color = Color(0xFFEEF2F6), modifier = Modifier.padding(horizontal = 14.dp))
                 AccountMenuItem(
                     icon = Icons.Outlined.Shield,
-                    title = "Bảo mật tài khoản",
+                    title = tr("Bảo mật tài khoản", "Account security"),
                     onClick = onOpenSecurity,
                 )
                 HorizontalDivider(color = Color(0xFFEEF2F6), modifier = Modifier.padding(horizontal = 14.dp))
                 AccountMenuItem(
                     icon = Icons.AutoMirrored.Outlined.HelpOutline,
-                    title = "Trợ giúp",
+                    title = tr("Trợ giúp", "Help & Support"),
                     onClick = onOpenHelp,
                 )
             }
@@ -471,13 +500,13 @@ private fun LogoutButton(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.Logout,
-            contentDescription = "Đăng xuất",
+            contentDescription = tr("Đăng xuất", "Sign out"),
             tint = Color(0xFF64748B),
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "Đăng xuất",
+            text = tr("Đăng xuất", "Sign out"),
             color = Color(0xFF64748B),
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
@@ -501,7 +530,7 @@ private fun EditProfileDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Chỉnh sửa thông tin", fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
+            Text(tr("Chỉnh sửa thông tin", "Edit profile"), fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
         },
         text = {
             Column(
@@ -513,7 +542,7 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Họ và tên") },
+                    label = { Text(tr("Họ và tên", "Full name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -521,7 +550,7 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = phone,
                     onValueChange = { phone = it },
-                    label = { Text("Số điện thoại") },
+                    label = { Text(tr("Số điện thoại", "Phone number")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -529,7 +558,7 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = dob,
                     onValueChange = { dob = it },
-                    label = { Text("Ngày sinh (dd/MM/yyyy)") },
+                    label = { Text(tr("Ngày sinh (dd/MM/yyyy)", "Date of birth (dd/MM/yyyy)")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -545,7 +574,7 @@ private fun EditProfileDialog(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    label = { Text("Địa chỉ") },
+                    label = { Text(tr("Địa chỉ", "Address")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -558,12 +587,12 @@ private fun EditProfileDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Lưu thay đổi", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(tr("Lưu thay đổi", "Save changes"), color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
-                Text("Hủy", color = EsColors.Title)
+                Text(tr("Hủy", "Cancel"), color = EsColors.Title)
             }
         },
         containerColor = Color.White,
@@ -577,7 +606,7 @@ private fun SecuritySettingsDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Bảo mật tài khoản", fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
+            Text(tr("Bảo mật tài khoản", "Account security"), fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -586,9 +615,9 @@ private fun SecuritySettingsDialog(onDismiss: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Đổi mật khẩu", color = EsColors.Title, fontSize = 15.sp)
+                    Text(tr("Đổi mật khẩu", "Change password"), color = EsColors.Title, fontSize = 15.sp)
                     TextButton(onClick = {}) {
-                        Text("Thay đổi", color = EsColors.Primary, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Thay đổi", "Change"), color = EsColors.Primary, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 HorizontalDivider(color = Color(0xFFEEF2F6))
@@ -598,10 +627,10 @@ private fun SecuritySettingsDialog(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Xác thực hai bước (2FA)", color = EsColors.Title, fontSize = 15.sp)
-                        Text("Bảo vệ tài khoản qua OTP SMS", color = Color(0xFF64748B), fontSize = 13.sp)
+                        Text(tr("Xác thực hai bước (2FA)", "Two-factor auth (2FA)"), color = EsColors.Title, fontSize = 15.sp)
+                        Text(tr("Bảo vệ tài khoản qua OTP SMS", "Protect account via SMS OTP"), color = Color(0xFF64748B), fontSize = 13.sp)
                     }
-                    Text("Đã bật", color = EsColors.Success, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(tr("Đã bật", "Enabled"), color = EsColors.Success, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 HorizontalDivider(color = Color(0xFFEEF2F6))
                 Row(
@@ -610,10 +639,10 @@ private fun SecuritySettingsDialog(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Đăng nhập sinh trắc học", color = EsColors.Title, fontSize = 15.sp)
-                        Text("Vân tay / FaceID", color = Color(0xFF64748B), fontSize = 13.sp)
+                        Text(tr("Đăng nhập sinh trắc học", "Biometric sign-in"), color = EsColors.Title, fontSize = 15.sp)
+                        Text(tr("Vân tay / FaceID", "Fingerprint / FaceID"), color = Color(0xFF64748B), fontSize = 13.sp)
                     }
-                    Text("Sẵn sàng", color = EsColors.Primary, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                    Text(tr("Sẵn sàng", "Ready"), color = EsColors.Primary, fontWeight = FontWeight.Medium, fontSize = 13.sp)
                 }
             }
         },
@@ -623,7 +652,7 @@ private fun SecuritySettingsDialog(onDismiss: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Đóng", color = Color.White)
+                Text(tr("Đóng", "Close"), color = Color.White)
             }
         },
         containerColor = Color.White,
@@ -637,18 +666,18 @@ private fun HelpDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Trung tâm trợ giúp", fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
+            Text(tr("Trung tâm trợ giúp", "Help Center"), fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Tổng đài hỗ trợ EasySport:", color = Color(0xFF64748B), fontSize = 14.sp)
+                Text(tr("Tổng đài hỗ trợ EasySport:", "EasySport Support Hotline:"), color = Color(0xFF64748B), fontSize = 14.sp)
                 Text("📞 1900 6868 (8:00 - 22:00)", fontWeight = FontWeight.Bold, color = EsColors.Primary, fontSize = 16.sp)
                 Spacer(Modifier.height(4.dp))
-                Text("Email tiếp nhận phản hồi:", color = Color(0xFF64748B), fontSize = 14.sp)
+                Text(tr("Email tiếp nhận phản hồi:", "Feedback email:"), color = Color(0xFF64748B), fontSize = 14.sp)
                 Text("✉️ support@easysport.vn", fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 15.sp)
                 Spacer(Modifier.height(4.dp))
-                Text("Cổng thanh toán hỗ trợ:", color = Color(0xFF64748B), fontSize = 14.sp)
-                Text("💳 Cổng SePay (QR Transfer & Cash on Site)", fontWeight = FontWeight.Medium, color = EsColors.Title, fontSize = 14.sp)
+                Text(tr("Cổng thanh toán hỗ trợ:", "Supported payment gateway:"), color = Color(0xFF64748B), fontSize = 14.sp)
+                Text("💳 SePay (QR Transfer & Cash on Site)", fontWeight = FontWeight.Medium, color = EsColors.Title, fontSize = 14.sp)
             }
         },
         confirmButton = {
@@ -657,7 +686,7 @@ private fun HelpDialog(onDismiss: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Đã hiểu", color = Color.White)
+                Text(tr("Đã hiểu", "Got it"), color = Color.White)
             }
         },
         containerColor = Color.White,
@@ -675,11 +704,11 @@ private fun MyBookingsDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text("Lịch đặt sân của tôi", fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
+            Text(tr("Lịch đặt sân của tôi", "My bookings"), fontWeight = FontWeight.Bold, color = EsColors.Title, fontSize = 18.sp)
         },
         text = {
             if (bookings.isEmpty()) {
-                Text("Bạn chưa có lịch đặt sân nào.", color = Color(0xFF64748B), fontSize = 14.sp)
+                Text(tr("Bạn chưa có lịch đặt sân nào.", "You don't have any bookings yet."), color = Color(0xFF64748B), fontSize = 14.sp)
             } else {
                 Column(
                     modifier = Modifier
@@ -714,7 +743,7 @@ private fun MyBookingsDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Đóng", color = Color.White)
+                Text(tr("Đóng", "Close"), color = Color.White)
             }
         },
         containerColor = Color.White,

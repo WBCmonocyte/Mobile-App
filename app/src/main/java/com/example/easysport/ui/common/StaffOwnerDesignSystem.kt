@@ -247,6 +247,7 @@ fun ProTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                LanguageTogglePill(compact = true)
                 if (onProfileClick != null) {
                     Surface(
                         color = ProColors.PrimarySoft,

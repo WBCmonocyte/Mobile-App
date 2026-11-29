@@ -36,6 +36,7 @@ import com.example.easysport.data.model.RecurringCheckoutResult
 import com.example.easysport.data.remote.PaymentApiClient
 import com.example.easysport.data.remote.RecurringApiClient
 import com.example.easysport.data.repository.BookingStore
+import com.example.easysport.data.repository.PaymentReturnBus
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
@@ -63,6 +64,7 @@ fun RecurringPaymentScreen(
     var invoiceNumber by remember { mutableStateOf(initialResult?.orderInvoiceNumber) }
     var checkoutUrl by remember { mutableStateOf(initialResult?.checkoutUrl) }
     var totalPrice by remember { mutableIntStateOf(initialResult?.totalPrice ?: 0) }
+    var sessionCount by remember { mutableIntStateOf(initialResult?.totalSessions?.takeIf { it > 0 } ?: 12) }
     var paymentMethod by remember { mutableStateOf(initialResult?.paymentMethod ?: "QR_TRANSFER") }
     var hasLaunchedCheckout by remember { mutableStateOf(false) }
     var isChecking by remember { mutableStateOf(false) }
@@ -122,17 +124,24 @@ fun RecurringPaymentScreen(
                     }
                     st.paymentStatus == "REVIEW_REQUIRED" || st.bookingStatus == "REVIEW_REQUIRED" -> {
                         holdPhase = "REVIEW_REQUIRED"
-                        statusMessage = "Giao dịch thanh toán sau khi hết giữ chỗ nên được chuyển sang Cần đối soát. 12 buổi không bị chiếm giữ trái phép."
+                        statusMessage = "Giao dịch thanh toán sau khi hết giữ chỗ nên được chuyển sang Cần đối soát. Gói $sessionCount buổi không bị chiếm giữ trái phép."
                     }
                     st.isExpired || st.holdStatus == "EXPIRED" || st.bookingStatus == "EXPIRED" -> {
                         holdPhase = "EXPIRED"
-                        statusMessage = "Hết thời gian giữ chỗ 12 buổi. Vui lòng chọn lại ngày bắt đầu."
+                        statusMessage = "Hết thời gian giữ chỗ $sessionCount buổi. Vui lòng chọn lại ngày bắt đầu."
                     }
                 }
             }.onFailure {
                 if (isManual) errorMessage = it.localizedMessage ?: "Không kiểm tra được trạng thái"
             }
             isChecking = false
+        }
+    }
+
+    val returnEvent by PaymentReturnBus.latestEvent.collectAsState()
+    LaunchedEffect(returnEvent?.seq) {
+        if (returnEvent != null && packageStatus != "ACTIVE") {
+            checkStatus(isManual = false)
         }
     }
 
@@ -209,7 +218,7 @@ fun RecurringPaymentScreen(
 
                 Surface(shape = RoundedCornerShape(16.dp), color = EsColors.Surface) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(initialResult?.packageTitle ?: "3 tháng · 12 buổi · 1 buổi/tuần", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = EsColors.Title)
+                        Text(initialResult?.packageTitle ?: "Combo $sessionCount buổi · 1 buổi/tuần", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = EsColors.Title)
                         if (initialResult != null && initialResult.startDate.isNotBlank()) {
                             Text("Bắt đầu: ${initialResult.weekdayLabel}, ${initialResult.startDate} (${initialResult.timeRange})", fontSize = 13.sp, color = EsColors.Body)
                         }
@@ -218,7 +227,7 @@ fun RecurringPaymentScreen(
                         }
                         HorizontalDivider(color = EsColors.Border, modifier = Modifier.padding(vertical = 4.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Tổng thanh toán 12 buổi", color = EsColors.Body, fontSize = 13.5.sp)
+                            Text("Tổng thanh toán $sessionCount buổi", color = EsColors.Body, fontSize = 13.5.sp)
                             Text("${totalPrice.vnd()} đ", color = EsColors.Primary, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                         }
                     }
@@ -268,11 +277,11 @@ fun RecurringPaymentScreen(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 when {
-                                    isSuccess -> "Đã xác nhận gói 12 buổi!"
+                                    isSuccess -> "Đã xác nhận gói $sessionCount buổi!"
                                     isExpired -> "Hết thời gian giữ chỗ"
                                     isReview -> "Giao dịch cần đối soát"
                                     isVerifying -> "Đang xác minh giao dịch ($countdownText)"
-                                    else -> "Đang giữ trọn 12 buổi ($countdownText)"
+                                    else -> "Đang giữ trọn $sessionCount buổi ($countdownText)"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
@@ -280,10 +289,10 @@ fun RecurringPaymentScreen(
                             )
                             Text(
                                 statusMessage ?: when {
-                                    isSuccess -> if (paymentMethod == "WALLET") "Đã thanh toán từ Ví EasySport và kích hoạt đủ 12 buổi." else "SePay đã xác thực giao dịch và kích hoạt đủ 12 buổi."
-                                    isVerifying -> "Đang chờ xác minh thêm tối đa 1 phút. 12 buổi vẫn được giữ an toàn cho bạn."
-                                    isExpired -> "Chỗ giữ 12 buổi đã tự động giải phóng. Vui lòng quay lại để kiểm tra lịch mới."
-                                    else -> "Toàn bộ 12 buổi đang được giữ trong 5 phút thanh toán + 1 phút xác minh."
+                                    isSuccess -> if (paymentMethod == "WALLET") "Đã thanh toán từ Ví EasySport và kích hoạt đủ $sessionCount buổi." else "SePay đã xác thực giao dịch và kích hoạt đủ $sessionCount buổi."
+                                    isVerifying -> "Đang chờ xác minh thêm tối đa 1 phút. Gói $sessionCount buổi vẫn được giữ an toàn cho bạn."
+                                    isExpired -> "Chỗ giữ $sessionCount buổi đã tự động giải phóng. Vui lòng quay lại để kiểm tra lịch mới."
+                                    else -> "Toàn bộ $sessionCount buổi đang được giữ trong 5 phút thanh toán + 1 phút xác minh."
                                 },
                                 fontSize = 12.5.sp,
                                 color = EsColors.Body,

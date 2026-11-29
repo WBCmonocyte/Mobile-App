@@ -36,7 +36,7 @@ object RecurringApiClient {
                 put("packageType", packageType)
             }
             val (code, body) = send("POST", "${PaymentApiClient.baseUrl}/api/recurring-packages/preview", bodyJson.toString())
-            val data = extractData(code, body, "Không thể kiểm tra lịch 12 buổi")
+            val data = extractData(code, body, "Không thể kiểm tra lịch cố định")
             parsePreview(data)
         }
     }
@@ -91,6 +91,10 @@ object RecurringApiClient {
                 startDate = data.optString("startDate", startDate),
                 weekdayLabel = data.optString("weekdayLabel", ""),
                 timeRange = data.optString("timeRange", slots.joinToString(", ")),
+                discountPercent = data.optInt("discountPercent", 0),
+                originalUnitPrice = data.optInt("originalUnitPrice", data.optInt("unitPrice", 0)),
+                originalTotalPrice = data.optInt("originalTotalPrice", data.optInt("totalPrice", 0)),
+                discountAmount = data.optInt("discountAmount", 0),
             )
         }
     }
@@ -299,6 +303,10 @@ object RecurringApiClient {
             sessions = sessions,
             conflictingSessions = conflicts,
             walletBalance = d.optNullableInt("walletBalance"),
+            discountPercent = d.optInt("discountPercent", 0),
+            originalUnitPrice = d.optInt("originalUnitPrice", d.optInt("unitPrice", 0)),
+            originalTotalPrice = d.optInt("originalTotalPrice", d.optInt("totalPrice", 0)),
+            discountAmount = d.optInt("discountAmount", 0),
         )
     }
 

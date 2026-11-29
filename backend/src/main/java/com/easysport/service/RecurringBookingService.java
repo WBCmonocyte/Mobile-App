@@ -20,7 +20,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Nghiệp vụ Đặt lịch cố định theo tuần (3 tháng · 12 buổi), Hoãn/Hủy, Trượt lịch,
+ * Nghiệp vụ Đặt lịch cố định theo tuần (6 buổi · 0%, 8 buổi · -5%, 12 buổi · -7%), Hoãn/Hủy, Trượt lịch,
  * Quản lý Buổi còn dư và Phê duyệt/Hoàn tiền ví EasySport của Chủ sân.
  */
 @Service
@@ -29,7 +29,42 @@ public class RecurringBookingService {
     public static final int DEFAULT_TOTAL_SESSIONS = 12;
     public static final int MAX_RECURRING_ADVANCE_DAYS = 365;
     public static final String DEFAULT_PACKAGE_TYPE = "WEEKLY_12";
-    public static final String DEFAULT_PACKAGE_TITLE = "3 tháng · 12 buổi · 1 buổi/tuần";
+    public static final String DEFAULT_PACKAGE_TITLE = "3 tháng · 12 buổi · 1 buổi/tuần (Giảm 7%)";
+
+    public record RecurringPackageSpec(
+            String packageType,
+            String packageTitle,
+            int totalSessions,
+            int discountPercent
+    ) {}
+
+    public static RecurringPackageSpec resolvePackageSpec(String packageType) {
+        String normalized = packageType == null ? "" : packageType.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "WEEKLY_6" -> new RecurringPackageSpec("WEEKLY_6", "Combo 6 buổi · 1 buổi/tuần", 6, 0);
+            case "WEEKLY_8" -> new RecurringPackageSpec("WEEKLY_8", "Combo 8 buổi · 1 buổi/tuần (Giảm 5%)", 8, 5);
+            case "", "WEEKLY_12" -> new RecurringPackageSpec("WEEKLY_12", "Combo 12 buổi · 1 buổi/tuần (Giảm 7%)", 12, 7);
+            default -> throw new IllegalArgumentException("Gói lịch cố định không hợp lệ. Chỉ hỗ trợ 6, 8 hoặc 12 buổi.");
+        };
+    }
+
+    private record PricingBreakdown(
+            int originalUnitPrice,
+            int effectiveUnitPrice,
+            int firstSessionRemainder,
+            int originalTotalPrice,
+            int discountedTotalPrice,
+            int discountAmount
+    ) {}
+
+    private static PricingBreakdown computeDiscountedPricing(int baseUnitPrice, int totalSessions, int discountPercent) {
+        int originalTotal = baseUnitPrice * totalSessions;
+        int discountedTotal = (int) Math.round(originalTotal * (100.0 - discountPercent) / 100.0);
+        int discountAmount = Math.max(0, originalTotal - discountedTotal);
+        int effectiveUnit = discountedTotal / totalSessions;
+        int remainder = discountedTotal - effectiveUnit * totalSessions;
+        return new PricingBreakdown(baseUnitPrice, effectiveUnit, remainder, originalTotal, discountedTotal, discountAmount);
+    }
 
     private final CourtRepository courtRepository;
     private final CourtResourceRepository courtResourceRepository;
@@ -112,11 +147,12 @@ public class RecurringBookingService {
     }
 
     // =========================================================================
-    // 1. XEM TRƯỚC GÓI 12 BUỔI TRƯỚC THANH TOÁN
+    // 1. XEM TRƯỚC GÓI 6 / 8 / 12 BUỔI TRƯỚC THANH TOÁN
     // =========================================================================
 
     @Transactional(readOnly = true)
     public RecurringDtos.PackagePreviewResponse previewPackage(RecurringDtos.PreviewRequest req, String userId) {
+        RecurringPackageSpec spec = resolvePackageSpec(req.packageType());
         Court court = holdTransactionService.resolveCourt(req.courtId());
         CourtField field = holdTransactionService.resolveField(court, req.fieldDetail());
         LocalDate startDate = BookingRules.parseDate(req.startDate());
@@ -125,17 +161,19 @@ public class RecurringBookingService {
 
         List<String> resourceIds = holdTransactionService.resolvePhysicalResourceIds(court, field);
         List<CourtHoldService.SlotInterval> intervals = parseSlotIntervals(normalizedSlots);
-        int unitPrice = sepayService.calculatePrice(court, mergedTimeRange, "QR_TRANSFER").totalPrice;
+        int baseUnitPrice = sepayService.calculatePrice(court, mergedTimeRange, "QR_TRANSFER").totalPrice;
+        PricingBreakdown pricing = computeDiscountedPricing(baseUnitPrice, spec.totalSessions(), spec.discountPercent());
 
         LocalDateTime now = LocalDateTime.now(clock);
         List<Booking> activeBookings = loadActiveBookingsForCourt(court.getId());
-        List<LocalDate> sessionDates = generateWeeklyDates(startDate, DEFAULT_TOTAL_SESSIONS);
+        List<LocalDate> sessionDates = generateWeeklyDates(startDate, spec.totalSessions());
 
-        List<RecurringDtos.SessionPreviewItem> previews = new ArrayList<>(DEFAULT_TOTAL_SESSIONS);
+        List<RecurringDtos.SessionPreviewItem> previews = new ArrayList<>(spec.totalSessions());
         List<ConflictSlotDto> conflicts = new ArrayList<>();
 
         for (int i = 0; i < sessionDates.size(); i++) {
             int idx = i + 1;
+            int sessionUnitPrice = pricing.effectiveUnitPrice() + (i == 0 ? pricing.firstSessionRemainder() : 0);
             LocalDate d = sessionDates.get(i);
             String dateStr = d.format(BookingRules.DATE);
             ConflictSlotDto conflict = findConflictOnDate(court.getId(), field, resourceIds, dateStr, intervals, now, activeBookings, idx);
@@ -147,7 +185,7 @@ public class RecurringBookingService {
                         weekdayLabel(d.getDayOfWeek()),
                         mergedTimeRange,
                         field.getDetail(),
-                        unitPrice,
+                        sessionUnitPrice,
                         false,
                         conflict.getStatus(),
                         "Trùng khung giờ " + conflict.getSlot() + " ngày " + dateStr
@@ -159,7 +197,7 @@ public class RecurringBookingService {
                         weekdayLabel(d.getDayOfWeek()),
                         mergedTimeRange,
                         field.getDetail(),
-                        unitPrice,
+                        sessionUnitPrice,
                         true,
                         null,
                         null
@@ -172,30 +210,33 @@ public class RecurringBookingService {
             walletBalance = walletService.getOrCreateWallet(userId).getBalance();
         }
 
-        int totalPrice = unitPrice * DEFAULT_TOTAL_SESSIONS;
         return new RecurringDtos.PackagePreviewResponse(
                 court.getId(),
                 court.getName(),
                 field.getId(),
                 field.getDetail(),
-                DEFAULT_PACKAGE_TYPE,
-                DEFAULT_PACKAGE_TITLE,
+                spec.packageType(),
+                spec.packageTitle(),
                 startDate.format(BookingRules.DATE),
                 weekdayLabel(startDate.getDayOfWeek()),
                 mergedTimeRange,
                 normalizedSlots,
-                DEFAULT_TOTAL_SESSIONS,
-                unitPrice,
-                totalPrice,
+                spec.totalSessions(),
+                pricing.effectiveUnitPrice(),
+                pricing.discountedTotalPrice(),
                 conflicts.isEmpty(),
                 previews,
                 conflicts,
-                walletBalance
+                walletBalance,
+                spec.discountPercent(),
+                pricing.originalUnitPrice(),
+                pricing.originalTotalPrice(),
+                pricing.discountAmount()
         );
     }
 
     // =========================================================================
-    // 2. GIỮ CHỖ NGUYÊN TỬ 12 BUỔI & KHỞI TẠO THANH TOÁN (SEPAY HOẶC VÍ)
+    // 2. GIỮ CHỖ NGUYÊN TỬ GÓI CỐ ĐỊNH & KHỞI TẠO THANH TOÁN (SEPAY HOẶC VÍ)
     // =========================================================================
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
@@ -203,6 +244,7 @@ public class RecurringBookingService {
         if (authenticatedUserId == null || authenticatedUserId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để đặt lịch cố định.");
         }
+        RecurringPackageSpec spec = resolvePackageSpec(req.packageType());
         if (req.idempotencyKey() == null || req.idempotencyKey().isBlank() || req.idempotencyKey().length() > 100) {
             throw new IllegalArgumentException("Thiếu hoặc sai mã yêu cầu thanh toán.");
         }
@@ -233,6 +275,7 @@ public class RecurringBookingService {
             if (!authenticatedUserId.equals(existingPkg.getUserId())
                     || !court.getId().equals(existingPkg.getCourtId())
                     || !field.getId().equals(existingPkg.getFieldId())
+                    || !spec.packageType().equals(existingPkg.getPackageType())
                     || !startDateStr.equals(existingPkg.getStartDate())
                     || !slotsCsv.equals(existingPkg.getSlotsCsv())
                     || !method.equals(existingPkg.getPaymentMethod())) {
@@ -258,9 +301,9 @@ public class RecurringBookingService {
 
         LocalDateTime now = LocalDateTime.now(clock);
         List<Booking> activeBookings = loadActiveBookingsForCourt(court.getId());
-        List<LocalDate> sessionDates = generateWeeklyDates(startDate, DEFAULT_TOTAL_SESSIONS);
+        List<LocalDate> sessionDates = generateWeeklyDates(startDate, spec.totalSessions());
 
-        // Kiểm tra xung đột toàn bộ 12 buổi. Nếu 1 buổi xung đột -> rollback toàn bộ (All-or-Nothing)
+        // Kiểm tra xung đột toàn bộ số buổi trong gói. Nếu 1 buổi xung đột -> rollback toàn bộ (All-or-Nothing)
         List<ConflictSlotDto> conflicts = new ArrayList<>();
         for (int i = 0; i < sessionDates.size(); i++) {
             String dateStr = sessionDates.get(i).format(BookingRules.DATE);
@@ -273,8 +316,9 @@ public class RecurringBookingService {
             throw new SlotConflictException(conflicts, now);
         }
 
-        int unitPrice = sepayService.calculatePrice(court, mergedTimeRange, "QR_TRANSFER").totalPrice;
-        int totalPrice = unitPrice * DEFAULT_TOTAL_SESSIONS;
+        int baseUnitPrice = sepayService.calculatePrice(court, mergedTimeRange, "QR_TRANSFER").totalPrice;
+        PricingBreakdown pricing = computeDiscountedPricing(baseUnitPrice, spec.totalSessions(), spec.discountPercent());
+        int totalPrice = pricing.discountedTotalPrice();
 
         String packageId = "PKG_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
         String holdId = "HOLD_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
@@ -292,7 +336,7 @@ public class RecurringBookingService {
                     authenticatedUserId,
                     totalPrice,
                     "DEBIT_PACKAGE",
-                    "Thanh toán gói cố định 12 buổi tại " + court.getName() + " (" + field.getDetail() + ")",
+                    "Thanh toán gói cố định " + spec.totalSessions() + " buổi tại " + court.getName() + " (" + field.getDetail() + ")",
                     null,
                     packageId,
                     "DEBIT_PKG:" + key
@@ -307,15 +351,15 @@ public class RecurringBookingService {
         pkg.setCourtAddress(court.getAddress() != null ? court.getAddress() : "");
         pkg.setFieldId(field.getId());
         pkg.setFieldDetail(field.getDetail());
-        pkg.setPackageType(DEFAULT_PACKAGE_TYPE);
-        pkg.setPackageTitle(DEFAULT_PACKAGE_TITLE);
+        pkg.setPackageType(spec.packageType());
+        pkg.setPackageTitle(spec.packageTitle());
         pkg.setStartDate(startDateStr);
         pkg.setWeekdayLabel(weekdayLabel(startDate.getDayOfWeek()));
         pkg.setTimeRange(mergedTimeRange);
         pkg.setSlotsCsv(slotsCsv);
         pkg.setSlotCount(normalizedSlots.size());
-        pkg.setTotalSessions(DEFAULT_TOTAL_SESSIONS);
-        pkg.setUnitPrice(unitPrice);
+        pkg.setTotalSessions(spec.totalSessions());
+        pkg.setUnitPrice(pricing.effectiveUnitPrice());
         pkg.setTotalPrice(totalPrice);
         pkg.setTotalPaid(isWallet ? totalPrice : 0);
         pkg.setTotalRefunded(0);
@@ -330,12 +374,13 @@ public class RecurringBookingService {
         packageRepository.save(pkg);
 
         String firstBookingId = null;
-        List<Booking> bookingsToSave = new ArrayList<>(DEFAULT_TOTAL_SESSIONS);
-        List<RecurringSession> sessionsToSave = new ArrayList<>(DEFAULT_TOTAL_SESSIONS);
+        List<Booking> bookingsToSave = new ArrayList<>(spec.totalSessions());
+        List<RecurringSession> sessionsToSave = new ArrayList<>(spec.totalSessions());
         List<CourtHoldSlot> slotsToSave = new ArrayList<>();
 
         for (int i = 0; i < sessionDates.size(); i++) {
             int idx = i + 1;
+            int sessionPrice = pricing.effectiveUnitPrice() + (i == 0 ? pricing.firstSessionRemainder() : 0);
             String dateStr = sessionDates.get(i).format(BookingRules.DATE);
             String sessionId = "RS_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
             String bookingId = "BK" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
@@ -351,8 +396,8 @@ public class RecurringBookingService {
                     field.getDetail(),
                     mergedTimeRange,
                     dateStr,
-                    unitPrice,
-                    unitPrice,
+                    sessionPrice,
+                    sessionPrice,
                     0,
                     method,
                     isWallet ? "PAID" : "PENDING",
@@ -376,8 +421,8 @@ public class RecurringBookingService {
             rs.setSessionIndex(idx);
             rs.setSessionDate(dateStr);
             rs.setTimeRange(mergedTimeRange);
-            rs.setUnitPriceSnapshot(unitPrice);
-            rs.setPaidAmountSnapshot(isWallet ? unitPrice : 0);
+            rs.setUnitPriceSnapshot(sessionPrice);
+            rs.setPaidAmountSnapshot(isWallet ? sessionPrice : 0);
             rs.setRefundedAmount(0);
             rs.setStatus(isWallet ? "UPCOMING" : "PENDING_PAYMENT");
             rs.setBookingId(bookingId);
@@ -453,7 +498,7 @@ public class RecurringBookingService {
             notificationService.createRecurringConfirmedNotif(
                     authenticatedUserId, packageId, court.getName(),
                     field.getDetail(), mergedTimeRange, startDateStr,
-                    DEFAULT_TOTAL_SESSIONS, firstBookingId
+                    spec.totalSessions(), firstBookingId
             );
         }
 
@@ -1476,8 +1521,14 @@ public class RecurringBookingService {
         m.put("orderInvoiceNumber", payment.getOrderInvoiceNumber());
         m.put("checkoutUrl", "/payments/" + payment.getCheckoutToken() + "/checkout");
         m.put("amount", payment.getAmount());
+        m.put("unitPrice", pkg.getUnitPrice());
         m.put("totalPrice", pkg.getTotalPrice());
         m.put("totalSessions", pkg.getTotalSessions());
+        m.put("packageType", pkg.getPackageType());
+        m.put("packageTitle", pkg.getPackageTitle());
+        m.put("startDate", pkg.getStartDate());
+        m.put("weekdayLabel", pkg.getWeekdayLabel());
+        m.put("timeRange", pkg.getTimeRange());
         m.put("paymentMethod", pkg.getPaymentMethod());
         m.put("packageStatus", pkg.getStatus());
         m.put("holdStatus", hold.getDynamicStatus(now));

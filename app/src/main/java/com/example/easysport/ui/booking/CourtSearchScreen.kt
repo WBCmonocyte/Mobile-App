@@ -77,6 +77,7 @@ import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
 import com.example.easysport.ui.common.RatingRow
 import com.example.easysport.ui.common.oneDecimal
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import java.text.Normalizer
 import java.util.regex.Pattern
@@ -203,7 +204,7 @@ fun CourtSearchScreen(
                 .padding(bottom = 12.dp),
         ) {
             EsTopBar(
-                title = "Đặt Sân",
+                title = tr("Đặt Sân", "Book Court"),
                 onBack = onBack,
                 trailing = {
                     Box {
@@ -213,7 +214,7 @@ fun CourtSearchScreen(
                         }) {
                             Icon(
                                 Icons.Outlined.Tune,
-                                contentDescription = "Bộ lọc",
+                                contentDescription = tr("Bộ lọc", "Filter"),
                                 tint = if (appliedFilters.isActive) EsColors.Primary else EsColors.Title,
                             )
                         }
@@ -240,7 +241,7 @@ fun CourtSearchScreen(
                         .height(56.dp),
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    placeholder = { Text("Nhập tên sân bóng, khu vực...", color = EsColors.Body, fontSize = 16.sp) },
+                    placeholder = { Text(tr("Nhập tên sân bóng, khu vực...", "Search court name, area..."), color = EsColors.Body, fontSize = 16.sp) },
                     leadingIcon = { Icon(Icons.Outlined.Search, null, tint = EsColors.Body) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {

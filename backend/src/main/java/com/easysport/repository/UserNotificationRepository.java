@@ -5,6 +5,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -20,4 +21,7 @@ public interface UserNotificationRepository extends JpaRepository<UserNotificati
     List<UserNotification> findUnreadByUserId(String userId);
 
     boolean existsByDedupKey(String dedupKey);
+
+    @Query("SELECT n.dedupKey FROM UserNotification n WHERE n.dedupKey LIKE CONCAT(:prefix, '%')")
+    List<String> findDedupKeysByPrefix(@Param("prefix") String prefix);
 }

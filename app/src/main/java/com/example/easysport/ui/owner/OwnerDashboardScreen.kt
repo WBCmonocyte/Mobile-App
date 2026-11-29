@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -101,6 +102,7 @@ import com.example.easysport.data.repository.CourtStore
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
+import com.example.easysport.ui.common.EsMotion
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsSegmentedControl
 import com.example.easysport.ui.common.ProAvatar
@@ -303,7 +305,21 @@ fun OwnerDashboardScreen(
                 .padding(innerPadding)
                 .background(ProColors.Canvas)
         ) {
-            when (currentScreen) {
+            AnimatedContent(
+                targetState = currentScreen,
+                transitionSpec = {
+                    when {
+                        initialState == OwnerScreen.HOME && targetState != OwnerScreen.HOME ->
+                            EsMotion.directionalSlide<OwnerScreen>(forward = true)
+                        initialState != OwnerScreen.HOME && targetState == OwnerScreen.HOME ->
+                            EsMotion.directionalSlide<OwnerScreen>(forward = false)
+                        else ->
+                            EsMotion.crossFadeTransform()
+                    }
+                },
+                label = "ownerScreenTransition"
+            ) { screen ->
+                when (screen) {
                 OwnerScreen.HOME -> OwnerHomeHub(
                     overview = overview,
                     pendingReports = pendingReportCount,
@@ -517,6 +533,7 @@ fun OwnerDashboardScreen(
                         }
                     },
                 )
+                }
             }
         }
     }

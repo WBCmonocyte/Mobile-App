@@ -5,7 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -42,6 +45,10 @@ import com.example.easysport.data.remote.PaymentApiClient
 import com.example.easysport.data.remote.SlotConflictException
 import com.example.easysport.data.repository.BookingStore
 import com.example.easysport.data.repository.CourtStore
+import com.example.easysport.data.repository.NotificationBadgeStore
+import com.example.easysport.data.repository.PaymentReturnBus
+import com.example.easysport.data.repository.PendingPaymentState
+import com.example.easysport.data.repository.PendingPaymentStore
 import com.example.easysport.data.repository.SampleData
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.*
@@ -54,6 +61,7 @@ import java.util.UUID
 fun PaymentScreen(
     request: BookingRequest?,
     court: Court? = request?.let { req -> CourtStore.getCourtById(req.courtId) },
+    restoredPending: PendingPaymentState? = null,
     onBack: () -> Unit,
     onPaymentSuccess: (Booking) -> Unit,
 ) {
@@ -62,30 +70,43 @@ fun PaymentScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // State lưu trữ qua vòng đời / xoay màn hình (rememberSaveable)
-    var savedBookingId by rememberSaveable { mutableStateOf<String?>(null) }
-    var savedCheckoutUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var savedInvoiceNumber by rememberSaveable { mutableStateOf<String?>(null) }
-    var paymentStatusStr by rememberSaveable { mutableStateOf("READY") }
-    var holdPhaseStr by rememberSaveable { mutableStateOf("READY") }
-    var hasLaunchedCheckout by rememberSaveable { mutableStateOf(false) }
+    val activeRestore = remember(request, restoredPending) {
+        restoredPending ?: PendingPaymentStore.activePending.value?.takeIf { pending ->
+            request != null &&
+                pending.courtId == request.courtId &&
+                pending.dateLabel == request.dateLabel &&
+                pending.timeRange == request.slots.mergedTimeRange() &&
+                PendingPaymentStore.remainingPaymentSeconds(pending) > 0
+        }
+    }
+    val effectiveCourt = court ?: activeRestore?.let { CourtStore.getCourtById(it.courtId) }
 
-    var serverTotal by rememberSaveable { mutableStateOf<Int?>(null) }
-    var serverDeposit by rememberSaveable { mutableStateOf<Int?>(null) }
-    var serverRemaining by rememberSaveable { mutableStateOf<Int?>(null) }
+    // State lưu trữ qua vòng đời / xoay màn hình (rememberSaveable)
+    var savedBookingId by rememberSaveable { mutableStateOf(activeRestore?.bookingId) }
+    var savedCheckoutUrl by rememberSaveable { mutableStateOf(activeRestore?.checkoutUrl) }
+    var savedInvoiceNumber by rememberSaveable { mutableStateOf(activeRestore?.orderInvoiceNumber) }
+    var paymentStatusStr by rememberSaveable { mutableStateOf(if (activeRestore != null) "PENDING" else "READY") }
+    var holdPhaseStr by rememberSaveable { mutableStateOf(activeRestore?.holdStatus ?: "READY") }
+    var hasLaunchedCheckout by rememberSaveable { mutableStateOf(activeRestore != null) }
+
+    var serverTotal by rememberSaveable { mutableStateOf(activeRestore?.totalPrice) }
+    var serverDeposit by rememberSaveable { mutableStateOf(activeRestore?.depositAmount) }
+    var serverRemaining by rememberSaveable { mutableStateOf(activeRestore?.remainingAmount) }
     var statusMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Idempotency key duy nhất cho phiên thanh toán này
     var idempotencyKey by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
 
     // Mốc thời gian đồng bộ với backend & Monotonic Clock
-    var paymentDeadlineEpochMs by rememberSaveable { mutableStateOf<Long?>(null) }
-    var verificationDeadlineEpochMs by rememberSaveable { mutableStateOf<Long?>(null) }
-    var syncElapsedRealtime by rememberSaveable { mutableStateOf<Long?>(null) }
-    var syncServerEpochMs by rememberSaveable { mutableStateOf<Long?>(null) }
+    var paymentDeadlineEpochMs by rememberSaveable { mutableStateOf(activeRestore?.paymentDeadlineEpochMs) }
+    var verificationDeadlineEpochMs by rememberSaveable { mutableStateOf(activeRestore?.verificationDeadlineEpochMs) }
+    var syncElapsedRealtime by rememberSaveable { mutableStateOf(activeRestore?.syncElapsedRealtime) }
+    var syncServerEpochMs by rememberSaveable { mutableStateOf(activeRestore?.syncServerEpochMs) }
 
-    var remainingSeconds by rememberSaveable { mutableIntStateOf(300) }
-    var isCountdownActive by rememberSaveable { mutableStateOf(false) }
+    var remainingSeconds by rememberSaveable {
+        mutableIntStateOf(activeRestore?.let { PendingPaymentStore.remainingPaymentSeconds(it) } ?: 300)
+    }
+    var isCountdownActive by rememberSaveable { mutableStateOf(activeRestore != null) }
 
     // Dialog khi bị tranh chấp khung giờ (HTTP 409)
     var showConflictDialog by remember { mutableStateOf(false) }
@@ -190,13 +211,33 @@ fun PaymentScreen(
                         holdPhaseStr = "CONFIRMED"
                         isCountdownActive = false
                         statusMessage = "Thanh toán toàn bộ 100% thành công!"
+                        PendingPaymentStore.clear()
                         coroutineScope.launch {
                             BookingStore.refresh()
                             CourtStore.refresh(context)
+                            NotificationBadgeStore.refresh()
                         }
-                        if (court != null && request != null) {
-                            val booking = PaymentApiClient.toDomainBooking(bId, court, statusResp, request)
-                            delay(1200)
+                        val booking = when {
+                            effectiveCourt != null && request != null ->
+                                PaymentApiClient.toDomainBooking(bId, effectiveCourt, statusResp, request)
+                            activeRestore != null -> Booking(
+                                id = bId,
+                                courtId = activeRestore.courtId,
+                                courtName = activeRestore.courtName,
+                                fieldDetail = activeRestore.fieldDetail,
+                                timeRange = activeRestore.timeRange,
+                                dateLabel = activeRestore.dateLabel,
+                                totalPrice = statusResp.totalPrice.takeIf { it > 0 } ?: activeRestore.totalPrice,
+                                payment = PaymentStatus.PAID,
+                                address = effectiveCourt?.address.orEmpty(),
+                                depositAmount = statusResp.depositAmount,
+                                remainingAmount = statusResp.remainingAmount,
+                                paymentMethod = activeRestore.paymentMethod,
+                            )
+                            else -> null
+                        }
+                        if (booking != null) {
+                            delay(900)
                             onPaymentSuccess(booking)
                         }
                     }
@@ -205,13 +246,33 @@ fun PaymentScreen(
                         holdPhaseStr = "CONFIRMED"
                         isCountdownActive = false
                         statusMessage = "Thanh toán tiền cọc 30% thành công!"
+                        PendingPaymentStore.clear()
                         coroutineScope.launch {
                             BookingStore.refresh()
                             CourtStore.refresh(context)
+                            NotificationBadgeStore.refresh()
                         }
-                        if (court != null && request != null) {
-                            val booking = PaymentApiClient.toDomainBooking(bId, court, statusResp, request)
-                            delay(1200)
+                        val booking = when {
+                            effectiveCourt != null && request != null ->
+                                PaymentApiClient.toDomainBooking(bId, effectiveCourt, statusResp, request)
+                            activeRestore != null -> Booking(
+                                id = bId,
+                                courtId = activeRestore.courtId,
+                                courtName = activeRestore.courtName,
+                                fieldDetail = activeRestore.fieldDetail,
+                                timeRange = activeRestore.timeRange,
+                                dateLabel = activeRestore.dateLabel,
+                                totalPrice = statusResp.totalPrice.takeIf { it > 0 } ?: activeRestore.totalPrice,
+                                payment = PaymentStatus.DEPOSIT_PAID,
+                                address = effectiveCourt?.address.orEmpty(),
+                                depositAmount = statusResp.depositAmount,
+                                remainingAmount = statusResp.remainingAmount,
+                                paymentMethod = activeRestore.paymentMethod,
+                            )
+                            else -> null
+                        }
+                        if (booking != null) {
+                            delay(900)
                             onPaymentSuccess(booking)
                         }
                     }
@@ -219,28 +280,46 @@ fun PaymentScreen(
                         paymentStatusStr = "REVIEW_REQUIRED"
                         holdPhaseStr = "REVIEW_REQUIRED"
                         isCountdownActive = false
+                        PendingPaymentStore.clear()
+                        NotificationBadgeStore.refresh()
                         statusMessage = "Giao dịch cần đối soát: Thanh toán được ghi nhận sau khi hết hạn giữ sân. Sân không bị chiếm giữ và ban quản lý sẽ đối soát hỗ trợ hoàn tiền."
                     }
                     statusResp.isExpired || statusResp.holdStatus in listOf("EXPIRED", "RELEASED") || statusResp.bookingStatus == "CANCELLED" -> {
                         paymentStatusStr = "EXPIRED"
                         holdPhaseStr = "EXPIRED"
                         isCountdownActive = false
+                        PendingPaymentStore.clear()
+                        NotificationBadgeStore.refresh()
                         statusMessage = "Thời gian giữ sân và xác minh đã hết. Vui lòng kiểm tra và chọn lại khung giờ."
                     }
                     statusResp.paymentStatus == "FAILED" -> {
                         paymentStatusStr = "FAILED"
                         isCountdownActive = false
+                        PendingPaymentStore.clear()
                         statusMessage = "Giao dịch thanh toán SePay thất bại hoặc đã bị hủy."
                     }
                     statusResp.holdStatus == "VERIFYING_PAYMENT" -> {
                         holdPhaseStr = "VERIFYING_PAYMENT"
                         paymentStatusStr = "PENDING"
+                        PendingPaymentStore.clear()
                         if (isManual) {
                             snackbarHostState.showSnackbar("Đang xác minh giao dịch SePay. Sân vẫn được giữ tối đa 1 phút.")
                         }
                     }
                     else -> {
                         paymentStatusStr = "PENDING"
+                        PendingPaymentStore.updateFromStatus(
+                            bookingId = bId,
+                            serverNowIso = statusResp.serverNow,
+                            paymentDeadlineIso = statusResp.paymentDeadline,
+                            verificationDeadlineIso = statusResp.verificationDeadline,
+                            holdStatus = statusResp.holdStatus,
+                            isPaid = statusResp.isPaid,
+                            isDepositPaid = statusResp.isDepositPaid,
+                            isExpired = statusResp.isExpired,
+                            bookingStatus = statusResp.bookingStatus,
+                            paymentStatus = statusResp.paymentStatus,
+                        )
                         if (isManual) {
                             snackbarHostState.showSnackbar("Chưa nhận được thanh toán từ SePay. Vui lòng thử lại sau ít giây.")
                         }
@@ -257,6 +336,15 @@ fun PaymentScreen(
     }
 
     val latestCheckStatus by rememberUpdatedState({ checkStatus(false) })
+    val returnEvent by PaymentReturnBus.latestEvent.collectAsState()
+    LaunchedEffect(returnEvent?.seq) {
+        if (returnEvent != null && savedBookingId != null &&
+            paymentStatusStr !in listOf("PAID", "DEPOSIT_PAID", "EXPIRED", "REVIEW_REQUIRED", "CANCELLED")
+        ) {
+            latestCheckStatus()
+        }
+    }
+
     LaunchedEffect(savedBookingId, lifecycleOwner) {
         if (savedBookingId == null) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -295,7 +383,9 @@ fun PaymentScreen(
                 if (checkoutResult.holdStatus == "CONFIRMED" || request.paymentMethod == PaymentMethod.WALLET) {
                     holdPhaseStr = "CONFIRMED"
                     paymentStatusStr = "PAID"
+                    PendingPaymentStore.clear()
                     BookingStore.refresh()
+                    NotificationBadgeStore.refresh()
                     onPaymentSuccess(
                         Booking(
                             id = checkoutResult.bookingId,
@@ -325,6 +415,35 @@ fun PaymentScreen(
                     checkoutResult.holdStatus
                 )
                 isCountdownActive = true
+
+                val sNowMs = PendingPaymentStore.parseIso(checkoutResult.serverNow)
+                val pDeadMs = PendingPaymentStore.parseIso(checkoutResult.paymentDeadline)
+                val vDeadMs = PendingPaymentStore.parseIso(checkoutResult.verificationDeadline)
+                if (sNowMs != null && pDeadMs != null && vDeadMs != null) {
+                    PendingPaymentStore.setPending(
+                        PendingPaymentState(
+                            bookingId = checkoutResult.bookingId,
+                            courtId = court.id,
+                            courtName = court.name,
+                            fieldDetail = request.field.detail,
+                            timeRange = request.slots.mergedTimeRange(),
+                            dateLabel = request.dateLabel,
+                            amountToPay = checkoutResult.amount,
+                            totalPrice = checkoutResult.totalPrice,
+                            depositAmount = checkoutResult.depositAmount,
+                            remainingAmount = checkoutResult.remainingAmount,
+                            paymentMethod = request.paymentMethod,
+                            checkoutUrl = resolvedUrl,
+                            orderInvoiceNumber = checkoutResult.orderInvoiceNumber,
+                            paymentDeadlineEpochMs = pDeadMs,
+                            verificationDeadlineEpochMs = vDeadMs,
+                            syncServerEpochMs = sNowMs,
+                            syncElapsedRealtime = SystemClock.elapsedRealtime(),
+                            holdStatus = checkoutResult.holdStatus ?: "AWAITING_PAYMENT",
+                            bookingRequest = request,
+                        )
+                    )
+                }
 
                 // Mở Custom Tab thanh toán
                 openCheckoutUrl(resolvedUrl)
@@ -387,9 +506,9 @@ fun PaymentScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            EsTopBar(title = "Thanh toán SePay", onBack = onBack)
+            EsTopBar(title = tr("Thanh toán SePay", "SePay Checkout"), onBack = onBack)
 
-            if (request == null || court == null) {
+            if ((request == null || effectiveCourt == null) && activeRestore == null) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -424,11 +543,22 @@ fun PaymentScreen(
                     )
                 }
             } else {
-                val fullPayment = request.paymentMethod == PaymentMethod.QR_TRANSFER || request.paymentMethod == PaymentMethod.WALLET
-                val effectiveTotal = serverTotal ?: request.total
-                val effectiveDeposit = serverDeposit ?: request.deposit
-                val effectiveRemaining = serverRemaining ?: if (fullPayment) 0 else (effectiveTotal - effectiveDeposit)
+                val activeMethod = request?.paymentMethod ?: activeRestore?.paymentMethod ?: PaymentMethod.QR_TRANSFER
+                val fullPayment = activeMethod == PaymentMethod.QR_TRANSFER || activeMethod == PaymentMethod.WALLET
+                val effectiveTotal = serverTotal ?: request?.total ?: activeRestore?.totalPrice ?: 0
+                val effectiveDeposit = serverDeposit ?: request?.deposit ?: activeRestore?.depositAmount ?: 0
+                val effectiveRemaining = serverRemaining ?: activeRestore?.remainingAmount
+                    ?: if (fullPayment) 0 else (effectiveTotal - effectiveDeposit)
                 val amountToPayOnline = if (fullPayment) effectiveTotal else effectiveDeposit
+
+                val displayCourtName = effectiveCourt?.name ?: activeRestore?.courtName ?: "Sân thể thao"
+                val displayAddress = effectiveCourt?.address.orEmpty()
+                val displayFieldDetail = request?.field?.detail ?: activeRestore?.fieldDetail ?: ""
+                val displayTimeRange = request?.slots?.mergedTimeRange() ?: activeRestore?.timeRange ?: ""
+                val displayDateLabel = request?.dateLabel ?: activeRestore?.dateLabel ?: ""
+                val currentUser = UserStore.currentUser.value
+                val displayCustomer = if (request != null) "${request.customerName} - ${request.phone}"
+                    else listOfNotNull(currentUser?.name?.takeIf { it.isNotBlank() }, currentUser?.phone?.takeIf { it.isNotBlank() }).joinToString(" - ")
 
                 Column(
                     modifier = Modifier
@@ -450,10 +580,11 @@ fun PaymentScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = court.name,
+                                    text = displayCourtName,
                                     color = EsColors.Title,
                                     fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Surface(
                                     color = EsColors.SurfaceTint,
@@ -469,21 +600,23 @@ fun PaymentScreen(
                                 }
                             }
 
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Outlined.LocationOn,
-                                    contentDescription = null,
-                                    tint = EsColors.Body,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    court.address,
-                                    color = EsColors.Body,
-                                    fontSize = 13.sp,
-                                    maxLines = 1
-                                )
+                            if (displayAddress.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Outlined.LocationOn,
+                                        contentDescription = null,
+                                        tint = EsColors.Body,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        displayAddress,
+                                        color = EsColors.Body,
+                                        fontSize = 13.sp,
+                                        maxLines = 1
+                                    )
+                                }
                             }
 
                             Spacer(Modifier.height(12.dp))
@@ -491,31 +624,33 @@ fun PaymentScreen(
                             Spacer(Modifier.height(12.dp))
 
                             Text(
-                                text = "Sân: ${request.field.detail}",
+                                text = "Sân: $displayFieldDetail",
                                 color = EsColors.Title,
                                 fontSize = 14.sp
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Thời gian: ${request.slots.mergedTimeRange()} | ${request.dateLabel}",
+                                text = "Thời gian: $displayTimeRange | $displayDateLabel",
                                 color = EsColors.Title,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium
                             )
-                            Spacer(Modifier.height(4.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Outlined.Person,
-                                    contentDescription = null,
-                                    tint = EsColors.Body,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    "${request.customerName} - ${request.phone}",
-                                    color = EsColors.Body,
-                                    fontSize = 13.sp
-                                )
+                            if (displayCustomer.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Outlined.Person,
+                                        contentDescription = null,
+                                        tint = EsColors.Body,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        displayCustomer,
+                                        color = EsColors.Body,
+                                        fontSize = 13.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -728,12 +863,12 @@ fun PaymentScreen(
                                         } else {
                                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(6.dp))
-                                            Text("Kiểm tra")
+                                            Text(tr("Kiểm tra", "Check"))
                                         }
                                     }
 
                                     EsPrimaryButton(
-                                        text = "Mở lại SePay",
+                                        text = tr("Mở lại SePay", "Reopen SePay"),
                                         trailingIcon = Icons.Rounded.OpenInBrowser,
                                         onClick = { savedCheckoutUrl?.let { openCheckoutUrl(it) } },
                                         modifier = Modifier.weight(1.3f)
@@ -743,7 +878,9 @@ fun PaymentScreen(
                             else -> {
                                 // Chưa mở SePay -> Nút chính giành giữ sân & mở Checkout
                                 EsPrimaryButton(
-                                    text = if (isLoading) "Đang xử lý thanh toán..." else if (request.paymentMethod == PaymentMethod.WALLET) "Thanh toán bằng Ví EasySport" else "Thanh toán qua SePay",
+                                    text = if (isLoading) tr("Đang xử lý thanh toán...", "Processing payment...")
+                                    else if (activeMethod == PaymentMethod.WALLET) tr("Thanh toán bằng Ví EasySport", "Pay with EasySport Wallet")
+                                    else tr("Thanh toán qua SePay", "Pay via SePay"),
                                     trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                                     enabled = !isLoading,
                                     modifier = Modifier.fillMaxWidth(),
@@ -832,10 +969,13 @@ private fun StatusCard(
         )
     }
 
+    val animatedBg by animateColorAsState(bgColor, animationSpec = tween(260), label = "statusBg")
+    val animatedFg by animateColorAsState(fgColor, animationSpec = tween(260), label = "statusFg")
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = bgColor)
+        colors = CardDefaults.cardColors(containerColor = animatedBg)
     ) {
         Column(
             modifier = Modifier

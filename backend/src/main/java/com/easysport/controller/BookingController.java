@@ -127,6 +127,58 @@ public class BookingController {
         return ResponseEntity.ok(ApiResponse.success("Lấy danh sách lịch đặt thành công", list));
     }
 
+    /**
+     * Trả về phiên giữ chỗ thanh toán đang còn trong cửa sổ 5 phút (nếu có) của người dùng.
+     */
+    @GetMapping("/active-hold")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getActivePendingHold(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "X-User-Id", required = false) String headerUserId
+    ) {
+        String effectiveUserId = resolveUserId(authHeader, headerUserId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<CourtHold> candidates = courtHoldRepository.findByUserIdAndStatusInOrderByCreatedAtDesc(
+                effectiveUserId,
+                List.of("AWAITING_PAYMENT", "HELD")
+        );
+        for (CourtHold hold : candidates) {
+            if (hold.getRecurringPackageId() != null) continue;
+            if (!hold.isAwaitingPayment(now)) continue;
+            Booking booking = hold.getBookingId() != null
+                    ? bookingRepository.findById(hold.getBookingId()).orElse(null)
+                    : null;
+            Payment payment = hold.getPaymentAttemptId() != null
+                    ? paymentRepository.findById(hold.getPaymentAttemptId()).orElse(null)
+                    : null;
+            if (booking == null || !"PENDING".equalsIgnoreCase(booking.getStatus())
+                    || payment == null || !"PENDING".equalsIgnoreCase(payment.getStatus())) {
+                continue;
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("holdId", hold.getId());
+            data.put("bookingId", booking.getId());
+            data.put("paymentId", payment.getId());
+            data.put("courtId", booking.getCourtId());
+            data.put("courtName", booking.getCourtName());
+            data.put("fieldDetail", booking.getFieldDetail());
+            data.put("timeRange", booking.getTimeRange());
+            data.put("dateLabel", booking.getDateLabel());
+            data.put("paymentMethod", booking.getPaymentMethod());
+            data.put("amount", payment.getAmount());
+            data.put("totalPrice", booking.getTotalPrice());
+            data.put("depositAmount", booking.getDepositAmount());
+            data.put("remainingAmount", booking.getRemainingAmount());
+            data.put("orderInvoiceNumber", payment.getOrderInvoiceNumber());
+            data.put("checkoutUrl", "/payments/" + payment.getCheckoutToken() + "/checkout");
+            data.put("holdStatus", hold.getDynamicStatus(now));
+            data.put("serverNowIso", com.easysport.service.BookingRules.iso(now));
+            data.put("paymentDeadlineIso", com.easysport.service.BookingRules.iso(hold.getPaymentDeadline()));
+            data.put("verificationDeadlineIso", com.easysport.service.BookingRules.iso(hold.getVerificationDeadline()));
+            return ResponseEntity.ok(ApiResponse.success("Đơn đang chờ thanh toán", data));
+        }
+        return ResponseEntity.ok(ApiResponse.success("Không có đơn đang chờ thanh toán", null));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<Booking>> getBookingById(
             @PathVariable String id,

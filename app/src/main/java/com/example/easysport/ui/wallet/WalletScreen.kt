@@ -28,6 +28,7 @@ import com.example.easysport.data.remote.RecurringApiClient
 import com.example.easysport.data.remote.WalletApiClient
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsTopBar
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import kotlinx.coroutines.launch
 
@@ -67,11 +68,11 @@ fun WalletScreen(
                 .navigationBarsPadding()
         ) {
             EsTopBar(
-                title = "Ví EasySport",
+                title = tr("Ví EasySport", "EasySport Wallet"),
                 onBack = onBack,
                 trailing = {
                     IconButton(onClick = { reload() }, enabled = !isLoading) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = EsColors.Primary)
+                        Icon(Icons.Rounded.Refresh, contentDescription = tr("Làm mới", "Refresh"), tint = EsColors.Primary)
                     }
                 }
             )
