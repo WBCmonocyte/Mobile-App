@@ -1,5 +1,14 @@
 package com.example.easysport.ui.booking
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +76,7 @@ import com.example.easysport.data.model.BookingRequest
 import com.example.easysport.data.model.Court
 import com.example.easysport.data.model.PaymentMethod
 import com.example.easysport.data.model.RecurringCheckoutResult
+import com.example.easysport.data.model.RecurringComboOption
 import com.example.easysport.data.model.RecurringPackagePreview
 import com.example.easysport.data.model.Session
 import com.example.easysport.data.model.TimeSlot
@@ -83,9 +93,11 @@ import java.util.UUID
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.data.repository.SampleData
 import com.example.easysport.ui.common.EsColors
+import com.example.easysport.ui.common.EsMotion
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsSectionTitle
 import com.example.easysport.ui.common.EsTopBar
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 
 private const val DEPOSIT_PERCENT = 30
@@ -115,6 +127,7 @@ fun CourtDetailScreen(
     var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
     var method by remember { mutableStateOf(PaymentMethod.QR_TRANSFER) }
     var isRecurring by remember { mutableStateOf(false) }
+    var selectedCombo by remember { mutableStateOf(RecurringComboOption.WEEKLY_12) }
     var walletBalance by remember { mutableStateOf<Int?>(null) }
     var recurringPreview by remember { mutableStateOf<RecurringPackagePreview?>(null) }
     var recurringPreviewLoading by remember { mutableStateOf(false) }
@@ -125,7 +138,7 @@ fun CourtDetailScreen(
     var dateEpoch by androidx.compose.runtime.saveable.rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
     val rentalDate = java.time.LocalDate.ofEpochDay(dateEpoch)
     val dateLabel = rentalDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-    val recurringIdemKey = remember(court.id, fieldIndex, dateEpoch, selectedLabels, method, isRecurring) {
+    val recurringIdemKey = remember(court.id, fieldIndex, dateEpoch, selectedLabels, method, isRecurring, selectedCombo) {
         UUID.randomUUID().toString()
     }
 
@@ -181,11 +194,12 @@ fun CourtDetailScreen(
     val total = selectedSlots.sumOf { court.sessionPrices[it.session] ?: 0 }
     val deposit = total * DEPOSIT_PERCENT / 100
     val hoursText = if (shiftCount % 2 == 0) "${shiftCount * 3 / 2}h" else "${shiftCount * 3 / 2}.5h"
-    val payableAmount = if (isRecurring) (recurringPreview?.totalPrice ?: 0) else if (method == PaymentMethod.CASH_ON_SITE) deposit else total
+    val payableAmount = if (isRecurring) (recurringPreview?.totalPrice ?: selectedCombo.computeDiscountedTotal(total)) else if (method == PaymentMethod.CASH_ON_SITE) deposit else total
     val walletEnough = method != PaymentMethod.WALLET || (walletBalance != null && walletBalance!! >= payableAmount && payableAmount > 0)
-    val canConfirm = !isStartingRecurring && availabilityReady && name.isNotBlank() && phone.matches(Regex("[+0-9]{9,15}")) && shiftCount > 0 && walletEnough && (!isRecurring || (recurringPreview?.allAvailable == true && !recurringPreviewLoading))
+    val activeField = fieldOptions.getOrNull(fieldIndex)
+    val canConfirm = !isStartingRecurring && activeField != null && availabilityReady && name.isNotBlank() && phone.matches(Regex("[+0-9]{9,15}")) && shiftCount > 0 && walletEnough && (!isRecurring || (recurringPreview?.allAvailable == true && !recurringPreviewLoading))
 
-    LaunchedEffect(isRecurring, court.id, fieldIndex, dateLabel, selectedLabels, availabilityReady) {
+    LaunchedEffect(isRecurring, selectedCombo, court.id, fieldIndex, dateLabel, selectedLabels, availabilityReady) {
         recurringCheckoutError = null
         if (!isRecurring) {
             recurringPreview = null
@@ -206,12 +220,13 @@ fun CourtDetailScreen(
             fieldDetail = field.detail.ifBlank { field.id },
             startDate = dateLabel,
             slots = chosen,
+            packageType = selectedCombo.packageType,
         ).onSuccess { res ->
             recurringPreview = res
             if (res.walletBalance != null) walletBalance = res.walletBalance
         }.onFailure { err ->
             recurringPreview = null
-            recurringPreviewError = err.localizedMessage ?: "Không kiểm tra được lịch 12 buổi"
+            recurringPreviewError = err.localizedMessage ?: "Không kiểm tra được lịch cố định"
         }
         recurringPreviewLoading = false
     }
@@ -225,13 +240,13 @@ fun CourtDetailScreen(
             .imePadding(),
     ) {
         EsTopBar(
-            title = "Chi tiết & Đặt sân",
+            title = tr("Chi tiết & Đặt sân", "Court Details & Booking"),
             onBack = onBack,
             trailing = {
                 IconButton(onClick = { favorite = !favorite }) {
                     Icon(
                         imageVector = if (favorite) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Yêu thích",
+                        contentDescription = tr("Yêu thích", "Favorite"),
                         tint = if (favorite) EsColors.Danger else EsColors.Title,
                     )
                 }
@@ -252,7 +267,7 @@ fun CourtDetailScreen(
 
             // ----- Chọn sân -----
             Spacer(Modifier.height(24.dp))
-            EsSectionTitle("Chọn sân")
+            EsSectionTitle(tr("Chọn sân", "Select field"))
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
@@ -262,13 +277,16 @@ fun CourtDetailScreen(
             ) {
                 fieldOptions.forEachIndexed { index, field ->
                     val active = index == fieldIndex
+                    val chipBg by animateColorAsState(if (active) EsColors.Primary else EsColors.Surface, tween(200), label = "fieldBg")
+                    val chipBorder by animateColorAsState(if (active) EsColors.Primary else EsColors.Border, tween(200), label = "fieldBorder")
+                    val chipText by animateColorAsState(if (active) Color.White else EsColors.Title, tween(200), label = "fieldText")
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) EsColors.Primary else EsColors.Surface)
+                            .background(chipBg)
                             .border(
                                 width = 1.dp,
-                                color = if (active) EsColors.Primary else EsColors.Border,
+                                color = chipBorder,
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .clickable { fieldIndex = index }
@@ -278,7 +296,7 @@ fun CourtDetailScreen(
                         Text(
                             text = field.label,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            color = if (active) Color.White else EsColors.Title,
+                            color = chipText,
                             fontSize = 14.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         )
@@ -288,50 +306,83 @@ fun CourtDetailScreen(
 
             // ----- Giờ thuê: nhóm theo buổi, chọn nhiều ca -----
             Spacer(Modifier.height(24.dp))
-            EsSectionTitle(if (isRecurring) "Chọn chế độ & lịch cố định" else "Giờ thuê")
+            EsSectionTitle(
+                if (isRecurring) tr("Chọn chế độ & lịch cố định", "Mode & recurring schedule")
+                else tr("Giờ thuê", "Rental hours")
+            )
             Spacer(Modifier.height(10.dp))
             BookingModeSegmentedToggle(isRecurring = isRecurring, onChange = { isRecurring = it })
+            AnimatedVisibility(
+                visible = isRecurring,
+                enter = expandVertically(tween(220, easing = EsMotion.SmoothEasing)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(150)),
+            ) {
+                Column {
+                    Spacer(Modifier.height(12.dp))
+                    RecurringComboSelector(
+                        selectedCombo = selectedCombo,
+                        onSelect = { selectedCombo = it },
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
             RentalDateButton(rentalDate) { dateEpoch = it.toEpochDay(); selectedLabels = emptySet() }
             Spacer(Modifier.height(16.dp))
             FootballTimePicker(liveSlots, selectedLabels) { selectedLabels = it }
-            if (isRecurring && shiftCount > 0) {
-                Spacer(Modifier.height(16.dp))
-                RecurringPackagePreviewPanel(
-                    preview = recurringPreview,
-                    isLoading = recurringPreviewLoading,
-                    errorMessage = recurringPreviewError,
-                )
-            } else if (shiftCount > 0) {
-                Spacer(Modifier.height(16.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(EsColors.SurfaceTint).padding(16.dp)) {
-                    val slotsSummary = selectedSlots.joinToString(", ") { it.label }
-                    Text("${fieldOptions[fieldIndex].label} · $shiftCount ca · $hoursText\nKhung giờ: $slotsSummary", color = EsColors.Body, fontSize = 13.sp, lineHeight = 18.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tiền sân", color = EsColors.Title, fontWeight = FontWeight.SemiBold)
-                        Text("${total.vnd()} đ", color = EsColors.Primary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            AnimatedVisibility(
+                visible = shiftCount > 0,
+                enter = expandVertically(tween(220, easing = EsMotion.SmoothEasing)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(150)),
+            ) {
+                Column(Modifier.animateContentSize()) {
+                    if (isRecurring) {
+                        Spacer(Modifier.height(16.dp))
+                        RecurringPackagePreviewPanel(
+                            preview = recurringPreview,
+                            isLoading = recurringPreviewLoading,
+                            errorMessage = recurringPreviewError,
+                            selectedCombo = selectedCombo,
+                        )
+                    } else {
+                        Spacer(Modifier.height(16.dp))
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(EsColors.SurfaceTint).padding(16.dp)) {
+                            val slotsSummary = selectedSlots.joinToString(", ") { it.label }
+                            val selectedFieldLabel = activeField?.label ?: court.name
+                            Text(
+                                tr(
+                                    "$selectedFieldLabel · $shiftCount ca · $hoursText\nKhung giờ: $slotsSummary",
+                                    "$selectedFieldLabel · $shiftCount slot(s) · $hoursText\nSlots: $slotsSummary"
+                                ),
+                                color = EsColors.Body, fontSize = 13.sp, lineHeight = 18.sp
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(tr("Tiền sân", "Court fee"), color = EsColors.Title, fontWeight = FontWeight.SemiBold)
+                                Text("${total.vnd()} đ", color = EsColors.Primary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            }
+                        }
                     }
                 }
             }
 
             // ----- Thông tin người đặt -----
             Spacer(Modifier.height(24.dp))
-            EsSectionTitle("Thông tin người đặt")
+            EsSectionTitle(tr("Thông tin người đặt", "Booker information"))
             Spacer(Modifier.height(12.dp))
-            InfoField("Người đặt", name, { name = it }, Icons.Outlined.Person, KeyboardType.Text)
+            InfoField(tr("Người đặt", "Full name"), name, { name = it }, Icons.Outlined.Person, KeyboardType.Text)
             Spacer(Modifier.height(12.dp))
-            InfoField("SĐT", phone, { phone = it }, Icons.Outlined.Phone, KeyboardType.Phone)
+            InfoField(tr("SĐT", "Phone"), phone, { phone = it }, Icons.Outlined.Phone, KeyboardType.Phone)
 
             // ----- Thanh toán -----
             Spacer(Modifier.height(24.dp))
-            EsSectionTitle("Thanh toán & Đặt cọc")
+            EsSectionTitle(tr("Thanh toán & Đặt cọc", "Payment & Deposit"))
             Spacer(Modifier.height(6.dp))
-            Text("Phương thức thanh toán", color = EsColors.Body, fontSize = 14.sp)
+            Text(tr("Phương thức thanh toán", "Payment method"), color = EsColors.Body, fontSize = 14.sp)
             Spacer(Modifier.height(12.dp))
             PaymentOption(
                 icon = Icons.Outlined.QrCode2,
-                text = if (isRecurring) "Thanh toán trọn gói 12 buổi qua mã QR (SePay)" else "Thanh toán tiền cọc và tiền sân qua mã QR",
+                text = if (isRecurring) tr("Thanh toán trọn gói 12 buổi qua mã QR (SePay)", "Pay full 12-session package via QR (SePay)")
+                else tr("Thanh toán tiền cọc và tiền sân qua mã QR", "Pay full amount online via SePay QR"),
                 selected = method == PaymentMethod.QR_TRANSFER,
                 onClick = { method = PaymentMethod.QR_TRANSFER },
             )
@@ -339,7 +390,7 @@ fun CourtDetailScreen(
                 Spacer(Modifier.height(12.dp))
                 PaymentOption(
                     icon = Icons.Outlined.Payments,
-                    text = "Thanh toán tiền cọc qua mã QR và tiền sân khi nhận sân",
+                    text = tr("Thanh toán tiền cọc qua mã QR và tiền sân khi nhận sân", "Pay 30% deposit via QR and balance on-site"),
                     selected = method == PaymentMethod.CASH_ON_SITE,
                     onClick = { method = PaymentMethod.CASH_ON_SITE },
                 )
@@ -347,7 +398,7 @@ fun CourtDetailScreen(
             Spacer(Modifier.height(12.dp))
             PaymentOption(
                 icon = Icons.Outlined.AccountBalanceWallet,
-                text = "Ví EasySport · Số dư: ${(walletBalance ?: 0).vnd()} đ",
+                text = tr("Ví EasySport · Số dư: ${(walletBalance ?: 0).vnd()} đ", "EasySport Wallet · Balance: ${(walletBalance ?: 0).vnd()} đ"),
                 selected = method == PaymentMethod.WALLET,
                 onClick = { method = PaymentMethod.WALLET },
             )
@@ -370,11 +421,27 @@ fun CourtDetailScreen(
                     .padding(16.dp),
             ) {
                 if (isRecurring) {
-                    val recUnit = recurringPreview?.unitPrice ?: total
-                    val recTotal = recurringPreview?.totalPrice ?: (total * 12)
+                    val recSessions = recurringPreview?.totalSessions ?: selectedCombo.sessionCount
+                    val recDiscountPercent = recurringPreview?.discountPercent ?: selectedCombo.discountPercent
+                    val recOriginalTotal = recurringPreview?.originalTotalPrice ?: (total * recSessions)
+                    val recDiscountAmount = recurringPreview?.discountAmount ?: selectedCombo.computeDiscountAmount(total)
+                    val recUnit = recurringPreview?.unitPrice ?: selectedCombo.computeDiscountedUnitPrice(total)
+                    val recTotal = recurringPreview?.totalPrice ?: selectedCombo.computeDiscountedTotal(total)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Giá mỗi buổi ($shiftCount ca · $hoursText):", color = EsColors.Title, fontSize = 14.5.sp)
-                        Text("${recUnit.vnd()} đ", color = EsColors.Title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(tr("Giá mỗi buổi ($shiftCount ca · $hoursText):", "Per session ($shiftCount slot(s) · $hoursText):"), color = EsColors.Title, fontSize = 14.5.sp)
+                        Text("${recUnit.vnd()} đ", color = EsColors.Title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1)
+                    }
+                    if (recDiscountPercent > 0 && recDiscountAmount > 0) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(tr("Giá gốc ($recSessions buổi):", "Original ($recSessions sessions):"), color = EsColors.Body, fontSize = 13.sp)
+                            Text("${recOriginalTotal.vnd()} đ", color = EsColors.Disabled, fontSize = 13.sp, softWrap = false, maxLines = 1)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(tr("Ưu đãi combo (-$recDiscountPercent%):", "Combo discount (-$recDiscountPercent%):"), color = EsColors.Success, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("-${recDiscountAmount.vnd()} đ", color = EsColors.Success, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, softWrap = false, maxLines = 1)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     HorizontalDivider(color = EsColors.Border)
@@ -384,12 +451,12 @@ fun CourtDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Tổng thanh toán (12 buổi):", color = EsColors.Primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text("${recTotal.vnd()} đ", color = EsColors.Primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("Tổng thanh toán ($recSessions buổi):", "Total ($recSessions sessions):"), color = EsColors.Primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("${recTotal.vnd()} đ", color = EsColors.Primary, fontSize = 20.sp, fontWeight = FontWeight.Bold, softWrap = false, maxLines = 1)
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tổng tiền ($shiftCount ca · $hoursText):", color = EsColors.Title, fontSize = 15.sp)
+                        Text(tr("Tổng tiền ($shiftCount ca · $hoursText):", "Total ($shiftCount slot(s) · $hoursText):"), color = EsColors.Title, fontSize = 15.sp)
                         Text("${total.vnd()} đ", color = EsColors.Title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(12.dp))
@@ -401,7 +468,8 @@ fun CourtDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (method == PaymentMethod.CASH_ON_SITE) "Tiền đặt cọc ($DEPOSIT_PERCENT%):" else "Thanh toán ngay:",
+                            if (method == PaymentMethod.CASH_ON_SITE) tr("Tiền đặt cọc ($DEPOSIT_PERCENT%):", "Deposit ($DEPOSIT_PERCENT%):")
+                            else tr("Thanh toán ngay:", "Pay now:"),
                             color = EsColors.Primary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -424,19 +492,20 @@ fun CourtDetailScreen(
             Spacer(Modifier.height(16.dp))
             EsPrimaryButton(
                 text = when {
-                    isStartingRecurring -> "Đang giữ 12 buổi..."
-                    isRecurring -> "Thanh toán gói cố định 12 buổi"
-                    else -> "Thanh toán"
+                    isStartingRecurring -> tr("Đang giữ ${selectedCombo.sessionCount} buổi...", "Holding ${selectedCombo.sessionCount} sessions...")
+                    isRecurring -> tr("Thanh toán gói ${selectedCombo.sessionCount} buổi", "Pay ${selectedCombo.sessionCount}-session package")
+                    else -> tr("Thanh toán", "Checkout")
                 },
                 trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                 enabled = canConfirm,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
+                    val chosenField = activeField ?: return@EsPrimaryButton
                     if (!isRecurring) {
                         onConfirm(
                             BookingRequest(
                                 courtId = court.id,
-                                field = fieldOptions[fieldIndex],
+                                field = chosenField,
                                 slots = selectedSlots,
                                 dateLabel = dateLabel,
                                 customerName = name.trim(),
@@ -452,13 +521,14 @@ fun CourtDetailScreen(
                             recurringCheckoutError = null
                             RecurringApiClient.startRecurringCheckout(
                                 courtId = court.id,
-                                fieldDetail = fieldOptions[fieldIndex].detail.ifBlank { fieldOptions[fieldIndex].id },
+                                fieldDetail = chosenField.detail.ifBlank { chosenField.id },
                                 startDate = dateLabel,
                                 slots = selectedSlots.map { it.label },
                                 paymentMethod = method.name,
                                 customerName = name.trim(),
                                 customerPhone = phone.trim(),
                                 idempotencyKey = recurringIdemKey,
+                                packageType = selectedCombo.packageType,
                             ).onSuccess { res ->
                                 onRecurringConfirm(res)
                             }.onFailure { err ->
@@ -576,12 +646,14 @@ private fun PaymentOption(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val bgColor by animateColorAsState(if (selected) EsColors.SurfaceTint else EsColors.Surface, tween(200), label = "payOptBg")
+    val borderColor by animateColorAsState(if (selected) EsColors.Primary else EsColors.Border, tween(200), label = "payOptBorder")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) EsColors.SurfaceTint else EsColors.Surface)
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) EsColors.Primary else EsColors.Border, shape)
+            .background(bgColor)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,

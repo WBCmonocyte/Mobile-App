@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.easysport.data.model.User
 import com.example.easysport.data.repository.AuthRepository
 import com.example.easysport.data.repository.AuthResult
+import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.data.repository.NetworkAuthRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,10 +41,10 @@ class LoginViewModel(
         val isPhone = phoneRegex.matches(currentEmail)
 
         val error = when {
-            currentEmail.isBlank() -> "Vui lòng nhập địa chỉ email"
-            !isEmail && !isPhone -> "Định dạng email không hợp lệ (ví dụ: user@example.com)"
-            password.isBlank() -> "Vui lòng nhập mật khẩu"
-            password.length < 6 -> "Mật khẩu phải có ít nhất 6 ký tự"
+            currentEmail.isBlank() -> LanguageStore.tr("Vui lòng nhập địa chỉ email", "Please enter your email address")
+            !isEmail && !isPhone -> LanguageStore.tr("Định dạng email không hợp lệ (ví dụ: user@example.com)", "Invalid email format (e.g. user@example.com)")
+            password.isBlank() -> LanguageStore.tr("Vui lòng nhập mật khẩu", "Please enter your password")
+            password.length < 6 -> LanguageStore.tr("Mật khẩu phải có ít nhất 6 ký tự", "Password must be at least 6 characters")
             else -> null
         }
         if (error != null) {
@@ -63,7 +64,7 @@ class LoginViewModel(
                     }
                     is AuthResult.VerificationRequired -> {
                         _uiState.update {
-                            it.copy(isLoading = false, errorMessage = "Vui lòng xác nhận email.")
+                            it.copy(isLoading = false, errorMessage = LanguageStore.tr("Vui lòng xác nhận email.", "Please verify your email."))
                         }
                     }
                     is AuthResult.Error -> {
@@ -78,7 +79,10 @@ class LoginViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = "Đăng nhập thất bại: ${e.localizedMessage ?: "Lỗi không xác định"}"
+                        errorMessage = LanguageStore.tr(
+                            "Đăng nhập thất bại: ${e.localizedMessage ?: "Lỗi không xác định"}",
+                            "Sign in failed: ${e.localizedMessage ?: "Unknown error"}"
+                        )
                     )
                 }
             }

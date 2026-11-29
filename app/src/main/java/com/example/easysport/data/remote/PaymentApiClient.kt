@@ -109,6 +109,27 @@ data class AuthResultData(
     val expiresAt: String? = null
 )
 
+data class ActivePendingHoldDto(
+    val holdId: String,
+    val bookingId: String,
+    val courtId: String,
+    val courtName: String,
+    val fieldDetail: String,
+    val timeRange: String,
+    val dateLabel: String,
+    val paymentMethod: PaymentMethod,
+    val amount: Int,
+    val totalPrice: Int,
+    val depositAmount: Int,
+    val remainingAmount: Int,
+    val orderInvoiceNumber: String,
+    val checkoutUrl: String,
+    val holdStatus: String,
+    val serverNowIso: String?,
+    val paymentDeadlineIso: String?,
+    val verificationDeadlineIso: String?,
+)
+
 object PaymentApiClient {
 
     /**
@@ -497,6 +518,40 @@ object PaymentApiClient {
         }
     }
 
+    suspend fun getActivePendingHold(): Result<ActivePendingHoldDto?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (code, responseBody) = sendHttpRequest("GET", "$baseUrl/api/bookings/active-hold", body = null)
+            if (code !in 200..299) return@runCatching null
+            val root = JSONObject(responseBody)
+            if (!root.has("data") || root.isNull("data")) return@runCatching null
+            val json = root.getJSONObject("data")
+            val rawCheckout = json.optNullableString("checkoutUrl")?.let { resolveUrl(it) }.orEmpty()
+            val method = runCatching {
+                PaymentMethod.valueOf(json.optString("paymentMethod", "QR_TRANSFER"))
+            }.getOrDefault(PaymentMethod.QR_TRANSFER)
+            ActivePendingHoldDto(
+                holdId = json.optString("holdId", ""),
+                bookingId = json.optString("bookingId", ""),
+                courtId = json.optString("courtId", ""),
+                courtName = json.optString("courtName", "Sân thể thao"),
+                fieldDetail = json.optString("fieldDetail", ""),
+                timeRange = json.optString("timeRange", ""),
+                dateLabel = json.optString("dateLabel", ""),
+                paymentMethod = method,
+                amount = json.optInt("amount", 0),
+                totalPrice = json.optInt("totalPrice", 0),
+                depositAmount = json.optInt("depositAmount", 0),
+                remainingAmount = json.optInt("remainingAmount", 0),
+                orderInvoiceNumber = json.optString("orderInvoiceNumber", ""),
+                checkoutUrl = rawCheckout,
+                holdStatus = json.optString("holdStatus", "AWAITING_PAYMENT"),
+                serverNowIso = json.optNullableString("serverNowIso"),
+                paymentDeadlineIso = json.optNullableString("paymentDeadlineIso"),
+                verificationDeadlineIso = json.optNullableString("verificationDeadlineIso"),
+            )
+        }
+    }
+
     // =========================================================================
     // API LỊCH ĐẶT SÂN (BOOKINGS)
     // =========================================================================
@@ -604,14 +659,18 @@ object PaymentApiClient {
             val id = obj.getString("id")
             val name = obj.getString("name")
             val address = obj.getString("address")
-            val rating = obj.optDouble("rating", 5.0)
-            val reviewCount = obj.optInt("reviewCount", 0)
-            val distanceKm = obj.optDouble("distanceKm", 1.0)
+            val rating = if (obj.has("rating") && !obj.isNull("rating")) obj.optDouble("rating", 4.8) else 4.8
+            val reviewCount = if (obj.has("reviewCount") && !obj.isNull("reviewCount")) obj.optInt("reviewCount", 0) else 0
+            val distanceKm = if (obj.has("distanceKm") && !obj.isNull("distanceKm")) obj.optDouble("distanceKm", 1.0) else 1.0
             val pricePerHour = obj.optInt("pricePerHour", 300000)
             val morningPrice = obj.optInt("morningPrice", 150000)
             val afternoonPrice = obj.optInt("afternoonPrice", 250000)
             val eveningPrice = obj.optInt("eveningPrice", 300000)
-            val imageResName = obj.optString("imageResName", "court_thanh_phat")
+            val imageResName = if (obj.has("imageResName") && !obj.isNull("imageResName")) {
+                obj.optString("imageResName", "")
+            } else {
+                ""
+            }
             val sportType = obj.optString("sportType", "Bóng đá")
             val indoor = obj.optBoolean("indoor", false)
             val city = obj.optString("city").trim().takeUnless { obj.isNull("city") || it.isEmpty() }
@@ -624,7 +683,10 @@ object PaymentApiClient {
                 "court_hoang_gia" -> com.example.easysport.R.drawable.court_hoang_gia
                 "court_chao_lua" -> com.example.easysport.R.drawable.court_chao_lua
                 "court_badminton", "court_cau_long", "court_pickleball" -> com.example.easysport.R.drawable.court_badminton
-                else -> com.example.easysport.R.drawable.court_thanh_phat
+                else -> when (sportType.lowercase()) {
+                    "cầu lông", "pickleball" -> com.example.easysport.R.drawable.court_badminton
+                    else -> com.example.easysport.R.drawable.court_thanh_phat
+                }
             }
 
             val fields = mutableListOf<com.example.easysport.data.model.CourtField>()
@@ -796,12 +858,22 @@ object PaymentApiClient {
     }
 
     private fun parseNotification(obj: org.json.JSONObject): com.example.easysport.ui.home.AppNotification {
-        val type = when (obj.optString("type", "SYSTEM")) {
-            "BOOKING_CONFIRMED" -> com.example.easysport.ui.home.NotificationType.BOOKING
-            "PAYMENT_RECEIVED"  -> com.example.easysport.ui.home.NotificationType.PAYMENT
-            "REMINDER_2H"       -> com.example.easysport.ui.home.NotificationType.REMINDER
-            "SYSTEM"            -> com.example.easysport.ui.home.NotificationType.SYSTEM
-            else                -> com.example.easysport.ui.home.NotificationType.SYSTEM
+        val rawType = obj.optString("type", "SYSTEM").trim().uppercase()
+        val type = when (rawType) {
+            "BOOKING_CONFIRMED", "RECURRING_CONFIRMED", "RECURRING_RESCHEDULED", "RECURRING_MAKEUP" ->
+                com.example.easysport.ui.home.NotificationType.BOOKING
+            "PAYMENT_RECEIVED", "WALLET_REFUND" ->
+                com.example.easysport.ui.home.NotificationType.PAYMENT
+            "REMINDER_1H", "REMINDER_2H" ->
+                com.example.easysport.ui.home.NotificationType.REMINDER
+            "TOURNAMENT" ->
+                com.example.easysport.ui.home.NotificationType.TOURNAMENT
+            "HOLD_EXPIRED" ->
+                com.example.easysport.ui.home.NotificationType.EXPIRED
+            "SYSTEM", "WEATHER_POSTPONED" ->
+                com.example.easysport.ui.home.NotificationType.SYSTEM
+            else ->
+                com.example.easysport.ui.home.NotificationType.SYSTEM
         }
         val createdAt = obj.optString("createdAt", "")
         return com.example.easysport.ui.home.AppNotification(
@@ -811,6 +883,7 @@ object PaymentApiClient {
             createdAt = createdAt,
             timeAgo = formatTimeAgo(createdAt),
             type = type,
+            rawType = rawType,
             isRead = obj.optBoolean("read", false),
             targetBookingId = obj.optString("bookingId", "").ifBlank { null }
         )

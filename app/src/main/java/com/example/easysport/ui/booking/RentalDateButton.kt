@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import com.example.easysport.ui.common.EsColors
+import com.example.easysport.ui.common.tr
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -21,7 +22,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun RentalDateButton(date: LocalDate, onDate: (LocalDate) -> Unit) {
     val context = LocalContext.current
-    Text("Chọn ngày thuê", color = EsColors.Body, fontSize = 13.sp)
+    Text(tr("Chọn ngày thuê", "Select booking date"), color = EsColors.Body, fontSize = 13.sp)
     Spacer(Modifier.height(8.dp))
     Button(onClick = {
         DatePickerDialog(context, { _, year, month, day -> onDate(LocalDate.of(year, month + 1, day)) },
@@ -32,6 +33,6 @@ fun RentalDateButton(date: LocalDate, onDate: (LocalDate) -> Unit) {
         colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary, contentColor = Color.White)) {
         Text(date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
-        Icon(Icons.Outlined.CalendarMonth, contentDescription = "Mở lịch chọn ngày", modifier = Modifier.size(24.dp))
+        Icon(Icons.Outlined.CalendarMonth, contentDescription = tr("Mở lịch chọn ngày", "Open date picker"), modifier = Modifier.size(24.dp))
     }
 }

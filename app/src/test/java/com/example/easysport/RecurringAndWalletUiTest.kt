@@ -5,6 +5,7 @@ import com.example.easysport.data.model.CancelPreviewResult
 import com.example.easysport.data.model.OwnerOverviewData
 import com.example.easysport.data.model.PaymentMethod
 import com.example.easysport.data.model.PaymentStatus
+import com.example.easysport.data.model.RecurringComboOption
 import com.example.easysport.data.model.RecurringConflictItem
 import com.example.easysport.data.model.RecurringCreditItem
 import com.example.easysport.data.model.RecurringPackagePreview
@@ -170,5 +171,31 @@ class RecurringAndWalletUiTest {
         )
         assertEquals(3_100_000L, overview.walletRevenue)
         assertEquals(2, overview.pendingRecurringRequests)
+    }
+
+    @Test
+    fun recurringComboOptionsCalculateDiscountsAndTotalsCorrectly() {
+        val baseUnitPrice = 200_000
+
+        assertEquals(6, RecurringComboOption.WEEKLY_6.sessionCount)
+        assertEquals(0, RecurringComboOption.WEEKLY_6.discountPercent)
+        assertEquals(0, RecurringComboOption.WEEKLY_6.computeDiscountAmount(baseUnitPrice))
+        assertEquals(1_200_000, RecurringComboOption.WEEKLY_6.computeDiscountedTotal(baseUnitPrice))
+        assertEquals(200_000, RecurringComboOption.WEEKLY_6.computeDiscountedUnitPrice(baseUnitPrice))
+
+        assertEquals(8, RecurringComboOption.WEEKLY_8.sessionCount)
+        assertEquals(5, RecurringComboOption.WEEKLY_8.discountPercent)
+        assertEquals(80_000, RecurringComboOption.WEEKLY_8.computeDiscountAmount(baseUnitPrice))
+        assertEquals(1_520_000, RecurringComboOption.WEEKLY_8.computeDiscountedTotal(baseUnitPrice))
+        assertEquals(190_000, RecurringComboOption.WEEKLY_8.computeDiscountedUnitPrice(baseUnitPrice))
+
+        assertEquals(12, RecurringComboOption.WEEKLY_12.sessionCount)
+        assertEquals(7, RecurringComboOption.WEEKLY_12.discountPercent)
+        assertEquals(168_000, RecurringComboOption.WEEKLY_12.computeDiscountAmount(baseUnitPrice))
+        assertEquals(2_232_000, RecurringComboOption.WEEKLY_12.computeDiscountedTotal(baseUnitPrice))
+        assertEquals(186_000, RecurringComboOption.WEEKLY_12.computeDiscountedUnitPrice(baseUnitPrice))
+
+        assertEquals(RecurringComboOption.WEEKLY_8, RecurringComboOption.fromPackageType("WEEKLY_8"))
+        assertEquals(RecurringComboOption.WEEKLY_12, RecurringComboOption.fromPackageType(null))
     }
 }

@@ -20,6 +20,37 @@ data class RecurringConflictItem(
     val sessionIndex: Int? = null,
 )
 
+enum class RecurringComboOption(
+    val packageType: String,
+    val sessionCount: Int,
+    val discountPercent: Int,
+) {
+    WEEKLY_6("WEEKLY_6", 6, 0),
+    WEEKLY_8("WEEKLY_8", 8, 5),
+    WEEKLY_12("WEEKLY_12", 12, 7);
+
+    fun computeDiscountedTotal(baseUnitPrice: Int): Int {
+        val safeUnit = baseUnitPrice.coerceAtLeast(0)
+        val original = safeUnit * sessionCount
+        val discount = original * discountPercent / 100
+        return original - discount
+    }
+
+    fun computeDiscountAmount(baseUnitPrice: Int): Int {
+        val safeUnit = baseUnitPrice.coerceAtLeast(0)
+        val original = safeUnit * sessionCount
+        return original * discountPercent / 100
+    }
+
+    fun computeDiscountedUnitPrice(baseUnitPrice: Int): Int =
+        if (sessionCount > 0) computeDiscountedTotal(baseUnitPrice) / sessionCount else 0
+
+    companion object {
+        fun fromPackageType(type: String?): RecurringComboOption =
+            values().firstOrNull { it.packageType.equals(type, ignoreCase = true) } ?: WEEKLY_12
+    }
+}
+
 data class RecurringPackagePreview(
     val courtId: String,
     val courtName: String,
@@ -38,6 +69,10 @@ data class RecurringPackagePreview(
     val sessions: List<RecurringSessionPreviewItem>,
     val conflictingSessions: List<RecurringConflictItem>,
     val walletBalance: Int? = null,
+    val discountPercent: Int = 0,
+    val originalUnitPrice: Int = unitPrice,
+    val originalTotalPrice: Int = totalPrice,
+    val discountAmount: Int = 0,
 )
 
 data class RecurringCheckoutResult(
@@ -62,6 +97,10 @@ data class RecurringCheckoutResult(
     val startDate: String = "",
     val weekdayLabel: String = "",
     val timeRange: String = "",
+    val discountPercent: Int = 0,
+    val originalUnitPrice: Int = unitPrice,
+    val originalTotalPrice: Int = totalPrice,
+    val discountAmount: Int = 0,
 )
 
 data class RecurringSessionItem(

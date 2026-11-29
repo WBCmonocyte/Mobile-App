@@ -327,6 +327,7 @@ public class CourtHoldTransactionService {
         paymentRepository.save(payment);
 
         if (isWallet && notificationService != null) {
+            notificationService.createPaymentReceivedNotif(booking, payment);
             notificationService.createBookingConfirmedNotif(booking);
         }
 
@@ -400,12 +401,19 @@ public class CourtHoldTransactionService {
 
                 if (hold.getRecurringPackageId() != null) {
                     syncRecurringLifecycle(hold.getRecurringPackageId(), "EXPIRED", "EXPIRED");
+                    if (notificationService != null && recurringPackageRepository != null) {
+                        recurringPackageRepository.findById(hold.getRecurringPackageId()).ifPresent(pkg ->
+                                notificationService.createRecurringHoldExpiredNotif(pkg, hold.getBookingId()));
+                    }
                 } else if (hold.getBookingId() != null) {
                     bookingRepository.findById(hold.getBookingId()).ifPresent(b -> {
                         if ("PENDING".equalsIgnoreCase(b.getStatus())) {
                             b.setStatus("EXPIRED");
                             b.setPayment("EXPIRED");
                             bookingRepository.save(b);
+                            if (notificationService != null) {
+                                notificationService.createHoldExpiredNotif(b);
+                            }
                         }
                     });
                 }

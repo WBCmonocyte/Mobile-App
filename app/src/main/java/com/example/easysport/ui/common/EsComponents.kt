@@ -1,6 +1,9 @@
 package com.example.easysport.ui.common
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,10 +50,79 @@ import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.Amenity
 import java.util.Locale
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import com.example.easysport.data.repository.AppLanguage
+import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.ui.home.HomeTab
+
+val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.VI }
+
+@Composable
+fun tr(vi: String, en: String): String =
+    if (LocalAppLanguage.current == AppLanguage.EN) en else vi
+
+@Composable
+fun LanguageTogglePill(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val currentLang = LocalAppLanguage.current
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = EsColors.Surface,
+        border = BorderStroke(1.dp, EsColors.Border),
+    ) {
+        Row(
+            modifier = Modifier.padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppLanguage.entries.forEach { lang ->
+                val active = lang == currentLang
+                val bg by animateColorAsState(
+                    targetValue = if (active) EsColors.Primary else Color.Transparent,
+                    animationSpec = tween(180, easing = EsMotion.SmoothEasing),
+                    label = "langBg"
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (active) Color.White else EsColors.Body,
+                    animationSpec = tween(160),
+                    label = "langFg"
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(bg)
+                        .clickable { LanguageStore.setLanguage(lang) }
+                        .padding(
+                            horizontal = if (compact) 8.dp else 10.dp,
+                            vertical = if (compact) 4.dp else 5.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = lang.code,
+                        color = fg,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        style = TextStyle(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeight = 14.sp,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
 
 object EsColors {
     val Primary = Color(0xFF3B6698)
@@ -98,7 +172,7 @@ fun EsTopBar(
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterStart)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại", tint = backTint)
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = tr("Quay lại", "Back"), tint = backTint)
             }
         }
         Text(
@@ -231,6 +305,17 @@ fun EsBottomBar(selected: HomeTab, onSelected: (HomeTab) -> Unit) {
         ) {
             HomeTab.entries.forEach { tab ->
                 val active = tab == selected
+                val tabLabel = when (tab) {
+                    HomeTab.HOME -> tr("Trang chủ", "Home")
+                    HomeTab.MAP -> tr("Bản đồ", "Map")
+                    HomeTab.NEWS -> tr("Tin nổi bật", "News")
+                    HomeTab.ACCOUNT -> tr("Tài khoản", "Account")
+                }
+                val itemColor by animateColorAsState(
+                    targetValue = if (active) EsColors.Primary else EsColors.Body,
+                    animationSpec = tween(200, easing = EsMotion.SmoothEasing),
+                    label = "bottomBarTint"
+                )
                 androidx.compose.foundation.layout.Column(
                     modifier = Modifier
                         .weight(1f)
@@ -239,14 +324,14 @@ fun EsBottomBar(selected: HomeTab, onSelected: (HomeTab) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
-                        tab.icon, tab.label,
-                        tint = if (active) EsColors.Primary else EsColors.Body,
+                        tab.icon, tabLabel,
+                        tint = itemColor,
                         modifier = Modifier.size(26.dp),
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = tab.label,
-                        color = if (active) EsColors.Primary else EsColors.Body,
+                        text = tabLabel,
+                        color = itemColor,
                         fontSize = 12.sp,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     )

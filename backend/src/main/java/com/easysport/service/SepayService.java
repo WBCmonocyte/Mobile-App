@@ -259,7 +259,7 @@ public class SepayService {
         String fieldDetail = escapeHtml(booking.getFieldDetail());
         String timeRange = escapeHtml(booking.getTimeRange());
         String dateLabel = escapeHtml(payment.getRecurringPackageId() != null
-                ? ("Gói cố định 12 buổi · Bắt đầu " + booking.getDateLabel())
+                ? ("Gói lịch cố định · Bắt đầu " + booking.getDateLabel())
                 : booking.getDateLabel());
         String token = escapeHtml(payment.getCheckoutToken());
 

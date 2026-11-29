@@ -63,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +90,7 @@ import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsSectionTitle
 import com.example.easysport.ui.common.EsTopBar
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 
 @Composable
@@ -143,7 +145,7 @@ fun BookingDetailScreen(
             .statusBarsPadding(),
     ) {
         EsTopBar(
-            title = "Chi tiết lịch đặt",
+            title = tr("Chi tiết lịch đặt", "Booking Details"),
             onBack = onBack,
             backTint = EsColors.Primary,
             trailing = {
@@ -154,7 +156,7 @@ fun BookingDetailScreen(
                         .background(EsColors.SurfaceTint),
                 ) {
                     IconButton(onClick = handleSupport, modifier = Modifier.fillMaxSize()) {
-                        Icon(Icons.Outlined.SupportAgent, "Hỗ trợ", tint = EsColors.Primary)
+                        Icon(Icons.Outlined.SupportAgent, tr("Hỗ trợ", "Support"), tint = EsColors.Primary)
                     }
                 }
             },
@@ -170,7 +172,7 @@ fun BookingDetailScreen(
             BookingInfoCard(booking)
 
             Spacer(Modifier.height(24.dp))
-            EsSectionTitle("Vị trí sân đấu")
+            EsSectionTitle(tr("Vị trí sân đấu", "Court location"))
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.LocationOn, null, tint = EsColors.Body, modifier = Modifier.size(20.dp))
@@ -210,10 +212,10 @@ fun BookingDetailScreen(
                     border = BorderStroke(1.dp, EsColors.DangerBorder),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = EsColors.Danger),
                 ) {
-                    Text("Hủy lịch", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("Hủy lịch", "Cancel"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 EsPrimaryButton(
-                    text = "Liên hệ chủ sân",
+                    text = tr("Liên hệ chủ sân", "Contact owner"),
                     leadingIcon = Icons.Rounded.Call,
                     onClick = handleContact,
                     modifier = Modifier.weight(1.7f),
@@ -226,16 +228,16 @@ fun BookingDetailScreen(
     if (showCancelDialog) {
         AlertDialog(
             onDismissRequest = { showCancelDialog = false },
-            title = { Text("Hủy lịch đặt?", fontWeight = FontWeight.Bold) },
-            text = { Text("Bạn có chắc muốn hủy lịch tại ${booking.courtName}?") },
+            title = { Text(tr("Hủy lịch đặt?", "Cancel booking?"), fontWeight = FontWeight.Bold) },
+            text = { Text(tr("Bạn có chắc muốn hủy lịch tại ${booking.courtName}?", "Are you sure you want to cancel your booking at ${booking.courtName}?")) },
             confirmButton = {
                 TextButton(onClick = {
                     showCancelDialog = false
                     onCancelBooking()
-                }) { Text("Hủy lịch", color = EsColors.Danger, fontWeight = FontWeight.Bold) }
+                }) { Text(tr("Hủy lịch", "Cancel booking"), color = EsColors.Danger, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showCancelDialog = false }) { Text("Giữ lịch") }
+                TextButton(onClick = { showCancelDialog = false }) { Text(tr("Giữ lịch", "Keep booking")) }
             },
         )
     }
@@ -419,25 +421,44 @@ private fun CourtRealMapCard(
                     Text("Bản đồ vị trí sân (Preview Mode)", color = Color(0xFF64748B), fontWeight = FontWeight.Medium)
                 }
             } else if (hasCoordinates) {
-                val courtPosition = LatLng(latitude!!, longitude!!)
-                val cameraPositionState = rememberCameraPositionState {
-                    position = CameraPosition.fromLatLngZoom(courtPosition, 15f)
+                var mapMounted by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(240)
+                    mapMounted = true
                 }
 
-                GoogleMap(
-                    modifier = Modifier.fillMaxSize(),
-                    cameraPositionState = cameraPositionState,
-                    uiSettings = MapUiSettings(
-                        zoomControlsEnabled = false,
-                        compassEnabled = false,
-                        mapToolbarEnabled = false
-                    )
-                ) {
-                    Marker(
-                        state = rememberMarkerState(position = courtPosition),
-                        title = courtName,
-                        snippet = address
-                    )
+                if (mapMounted) {
+                    val courtPosition = LatLng(latitude!!, longitude!!)
+                    val cameraPositionState = rememberCameraPositionState {
+                        position = CameraPosition.fromLatLngZoom(courtPosition, 15f)
+                    }
+
+                    GoogleMap(
+                        modifier = Modifier.fillMaxSize(),
+                        cameraPositionState = cameraPositionState,
+                        uiSettings = MapUiSettings(
+                            zoomControlsEnabled = false,
+                            compassEnabled = false,
+                            mapToolbarEnabled = false
+                        )
+                    ) {
+                        Marker(
+                            state = rememberMarkerState(position = courtPosition),
+                            title = courtName,
+                            snippet = address
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(EsColors.SurfaceTint),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = EsColors.Primary,
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp
+                        )
+                    }
                 }
             } else {
                 Column(

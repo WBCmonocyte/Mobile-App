@@ -37,6 +37,7 @@ import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -65,13 +66,13 @@ fun NewsScreen(
     Scaffold(
         topBar = {
             EsTopBar(
-                title = "Tin nổi bật",
+                title = tr("Tin nổi bật", "Featured News"),
                 onBack = null,
                 trailing = {
                     IconButton(onClick = { viewModel.loadData() }) {
                         Icon(
                             Icons.Outlined.Refresh,
-                            contentDescription = "Làm mới",
+                            contentDescription = tr("Làm mới", "Refresh"),
                             tint = EsColors.Title
                         )
                     }
@@ -94,7 +95,7 @@ fun NewsScreen(
             // =================================================================
             item {
                 SectionHeader(
-                    title = "Giải đấu sắp tới",
+                    title = tr("Giải đấu sắp tới", "Upcoming tournaments"),
                     icon = Icons.Outlined.EmojiEvents,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
                 )

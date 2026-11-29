@@ -42,8 +42,36 @@ public final class RecurringDtos {
             boolean allAvailable,
             List<SessionPreviewItem> sessions,
             List<ConflictSlotDto> conflictingSessions,
-            Integer walletBalance
-    ) {}
+            Integer walletBalance,
+            int discountPercent,
+            int originalUnitPrice,
+            int originalTotalPrice,
+            int discountAmount
+    ) {
+        public PackagePreviewResponse(
+                String courtId,
+                String courtName,
+                String fieldId,
+                String fieldDetail,
+                String packageType,
+                String packageTitle,
+                String startDate,
+                String weekdayLabel,
+                String timeRange,
+                List<String> slots,
+                int totalSessions,
+                int unitPrice,
+                int totalPrice,
+                boolean allAvailable,
+                List<SessionPreviewItem> sessions,
+                List<ConflictSlotDto> conflictingSessions,
+                Integer walletBalance
+        ) {
+            this(courtId, courtName, fieldId, fieldDetail, packageType, packageTitle, startDate, weekdayLabel,
+                    timeRange, slots, totalSessions, unitPrice, totalPrice, allAvailable, sessions,
+                    conflictingSessions, walletBalance, 0, unitPrice, totalPrice, 0);
+        }
+    }
 
     public record RecurringCheckoutRequest(
             String courtId,

@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -78,6 +79,7 @@ import com.example.easysport.data.repository.CourtStore
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
+import com.example.easysport.ui.common.EsMotion
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsSegmentedControl
 import com.example.easysport.ui.common.ProAvatar
@@ -223,7 +225,14 @@ fun StaffDashboardScreen(
                 .padding(innerPadding)
                 .background(ProColors.Canvas)
         ) {
-            when (currentTab) {
+            AnimatedContent(
+                targetState = currentTab,
+                transitionSpec = {
+                    EsMotion.directionalSlide<StaffTab>(forward = targetState.ordinal >= initialState.ordinal)
+                },
+                label = "staffTabTransition"
+            ) { tab ->
+                when (tab) {
                 StaffTab.PITCHES -> StaffPitchesTab(
                     courts = courts,
                     bookings = bookings,
@@ -486,6 +495,7 @@ fun StaffDashboardScreen(
                         }
                     },
                 )
+                }
             }
         }
     }
