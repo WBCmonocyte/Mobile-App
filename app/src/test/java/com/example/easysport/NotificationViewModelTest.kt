@@ -105,4 +105,20 @@ class NotificationViewModelTest {
         assertTrue(state.items.all { it.isRead })
         assertEquals(0, vm.unreadCount.value)
     }
+
+    @Test
+    fun load_supportsTournamentAndExpiredNotificationTypes() {
+        val notifs = mutableListOf(
+            AppNotification("n1", "Giải đấu mới", "Mở đăng ký", "1p", "", NotificationType.TOURNAMENT, isRead = false, rawType = "TOURNAMENT"),
+            AppNotification("n2", "Hết hạn giữ chỗ", "Quá 5 phút", "2p", "", NotificationType.EXPIRED, isRead = false, rawType = "HOLD_EXPIRED"),
+        )
+        val repo = FakeNotificationRepository(notifs)
+        val vm = NotificationViewModel(repo, Dispatchers.Unconfined)
+
+        val state = vm.uiState.value as NotifUiState.Success
+        assertEquals(2, state.items.size)
+        assertEquals(NotificationType.TOURNAMENT, state.items[0].type)
+        assertEquals(NotificationType.EXPIRED, state.items[1].type)
+        assertEquals(2, vm.unreadCount.value)
+    }
 }

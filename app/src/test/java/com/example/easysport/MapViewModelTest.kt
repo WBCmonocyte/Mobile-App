@@ -1,6 +1,8 @@
 package com.example.easysport
 
 import com.example.easysport.ui.map.MapViewModel
+import com.example.easysport.ui.map.MarkerSportKind
+import com.example.easysport.ui.map.resolveMarkerSportKind
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Test
@@ -31,6 +33,14 @@ class MapViewModelTest {
 
         assertEquals("Cầu lông", vm.uiState.value.selectedSport)
         assertNull(vm.uiState.value.userInitiatedCourtId)
+    }
+
+    @Test
+    fun resolveMarkerSportKind_mapsFootballBadmintonAndPickleball() {
+        assertEquals(MarkerSportKind.FOOTBALL, resolveMarkerSportKind("Bóng đá"))
+        assertEquals(MarkerSportKind.BADMINTON, resolveMarkerSportKind("Cầu lông"))
+        assertEquals(MarkerSportKind.PICKLEBALL, resolveMarkerSportKind("Pickleball"))
+        assertEquals(MarkerSportKind.OTHER_BALL, resolveMarkerSportKind("Tennis"))
     }
 }
 

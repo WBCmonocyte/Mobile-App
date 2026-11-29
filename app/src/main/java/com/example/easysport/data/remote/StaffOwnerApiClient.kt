@@ -12,7 +12,11 @@ import com.example.easysport.data.model.OwnerInventoryStatsData
 import com.example.easysport.data.model.OwnerOverviewData
 import com.example.easysport.data.model.OwnerRecurringSessionItem
 import com.example.easysport.data.model.OwnerStaffAccount
+import com.example.easysport.data.model.OwnerSupplierItem
+import com.example.easysport.data.model.OwnerTournamentItem
 import com.example.easysport.data.model.OwnerWeekSchedule
+import com.example.easysport.data.model.SupplierImportRecord
+import com.example.easysport.data.model.SupplierLinkedItem
 import com.example.easysport.data.model.PosOrderItemRequest
 import com.example.easysport.data.model.PosSaleItem
 import com.example.easysport.data.model.ReorderSuggestionModel
@@ -23,11 +27,13 @@ import com.example.easysport.data.model.ShiftReportItem
 import com.example.easysport.data.model.ShiftTemplate
 import com.example.easysport.data.model.StaffBookingItem
 import com.example.easysport.data.model.StaffMemberOption
+import com.example.easysport.data.model.StaffQrCheckoutSession
 import com.example.easysport.data.model.StaffShiftItem
 import com.example.easysport.data.model.StaffShiftSummary
 import com.example.easysport.data.model.StaffWorkload
 import com.example.easysport.data.model.TimeSlotRevenueStat
 import com.example.easysport.data.model.TopSellingItemModel
+import com.example.easysport.data.model.TournamentTeamItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -194,6 +200,41 @@ object StaffOwnerApiClient {
             )
         }
     }
+
+    suspend fun createStaffQrCheckout(
+        amount: Int,
+        description: String,
+        referenceId: String? = null,
+    ): Result<StaffQrCheckoutSession> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("amount", amount)
+                put("description", description)
+                if (!referenceId.isNullOrBlank()) put("referenceId", referenceId)
+            }
+            val (code, body) = send("POST", "${baseUrl()}/api/staff/qr/checkout", payload.toString())
+            parseStaffQrSession(extractDataObject(code, body, "Không thể tạo phiên thanh toán SePay QR"))
+        }
+    }
+
+    suspend fun getStaffQrStatus(paymentId: String): Result<StaffQrCheckoutSession> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (code, body) = send("GET", "${baseUrl()}/api/staff/qr/$paymentId/status", null)
+            parseStaffQrSession(extractDataObject(code, body, "Không thể kiểm tra trạng thái thanh toán QR"))
+        }
+    }
+
+    private fun parseStaffQrSession(o: JSONObject): StaffQrCheckoutSession = StaffQrCheckoutSession(
+        paymentId = o.optString("paymentId", ""),
+        orderInvoiceNumber = o.optString("orderInvoiceNumber", ""),
+        checkoutUrl = o.optString("checkoutUrl", ""),
+        amount = o.optInt("amount", 0),
+        status = o.optString("status", "PENDING"),
+        isPaid = o.optBoolean("isPaid", false),
+        isExpired = o.optBoolean("isExpired", false),
+        expiresAt = o.optString("expiresAt", "").takeIf { it.isNotBlank() && it != "null" },
+        serverNow = o.optString("serverNow", "").takeIf { it.isNotBlank() && it != "null" },
+    )
 
     suspend fun getMyShifts(): Result<List<StaffShiftItem>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -1250,6 +1291,293 @@ object StaffOwnerApiClient {
             status = o.optString("status", "PENDING"),
             confirmedBy = o.optNullable("confirmedBy"),
             shiftId = o.optNullable("shiftId"),
+        )
+    }
+
+    // ==================== OWNER SUPPLIERS ====================
+
+    suspend fun getOwnerSuppliers(): List<OwnerSupplierItem> = withContext(Dispatchers.IO) {
+        val (code, text) = send("GET", "${baseUrl()}/api/owner/suppliers", null)
+        val arr = extractDataArray(code, text, "Không tải được danh sách nhà cung cấp")
+        List(arr.length()) { i -> parseSupplier(arr.getJSONObject(i)) }
+    }
+
+    suspend fun createOwnerSupplier(
+        name: String,
+        phone: String,
+        email: String,
+        address: String,
+        category: String,
+        notes: String,
+        active: Boolean = true,
+    ): OwnerSupplierItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("name", name)
+            put("phone", phone)
+            put("email", email)
+            put("address", address)
+            put("category", category)
+            put("notes", notes)
+            put("active", active)
+        }
+        val (code, text) = send("POST", "${baseUrl()}/api/owner/suppliers", payload.toString())
+        parseSupplier(extractDataObject(code, text, "Không thể thêm nhà cung cấp"))
+    }
+
+    suspend fun updateOwnerSupplier(
+        id: String,
+        name: String,
+        phone: String,
+        email: String,
+        address: String,
+        category: String,
+        notes: String,
+        active: Boolean = true,
+    ): OwnerSupplierItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("name", name)
+            put("phone", phone)
+            put("email", email)
+            put("address", address)
+            put("category", category)
+            put("notes", notes)
+            put("active", active)
+        }
+        val (code, text) = send("PUT", "${baseUrl()}/api/owner/suppliers/$id", payload.toString())
+        parseSupplier(extractDataObject(code, text, "Không thể cập nhật nhà cung cấp"))
+    }
+
+    suspend fun deleteOwnerSupplier(id: String) = withContext(Dispatchers.IO) {
+        val (code, text) = send("DELETE", "${baseUrl()}/api/owner/suppliers/$id", null)
+        extractDataObject(code, text, "Không thể xóa nhà cung cấp")
+    }
+
+    private fun parseSupplier(o: JSONObject): OwnerSupplierItem {
+        val linkedArr = o.optJSONArray("linkedItems") ?: JSONArray()
+        val linkedItems = List(linkedArr.length()) { idx ->
+            val it = linkedArr.getJSONObject(idx)
+            SupplierLinkedItem(
+                id = it.optString("id"),
+                name = it.optString("name"),
+                courtId = it.optString("courtId"),
+                courtName = it.optString("courtName"),
+                unit = it.optString("unit", "cái"),
+                importPrice = it.optInt("importPrice", 0),
+                stockQuantity = it.optInt("stockQuantity", 0),
+                lowStock = it.optBoolean("lowStock", false),
+            )
+        }
+        val impArr = o.optJSONArray("recentImports") ?: JSONArray()
+        val recentImports = List(impArr.length()) { idx ->
+            val tx = impArr.getJSONObject(idx)
+            SupplierImportRecord(
+                id = tx.optString("id"),
+                itemId = tx.optString("itemId"),
+                itemName = tx.optString("itemName"),
+                quantityDelta = tx.optInt("quantityDelta", 0),
+                unitCost = tx.optInt("unitCost", 0),
+                totalCost = tx.optLong("totalCost", 0L),
+                note = tx.optString("note", ""),
+                createdBy = tx.optString("createdBy", ""),
+                createdAt = tx.optString("createdAt", ""),
+            )
+        }
+        return OwnerSupplierItem(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            phone = o.optString("phone", ""),
+            email = o.optString("email", ""),
+            address = o.optString("address", ""),
+            category = o.optString("category", "MIXED"),
+            notes = o.optString("notes", ""),
+            active = o.optBoolean("active", true),
+            linkedItemsCount = o.optInt("linkedItemsCount", linkedItems.size),
+            importOrderCount = o.optInt("importOrderCount", recentImports.size),
+            totalImportSpend = o.optLong("totalImportSpend", 0L),
+            totalImportedUnits = o.optInt("totalImportedUnits", 0),
+            lastImportAt = o.optString("lastImportAt", ""),
+            linkedItems = linkedItems,
+            recentImports = recentImports,
+        )
+    }
+
+    // ==================== OWNER TOURNAMENTS ====================
+
+    suspend fun getOwnerTournaments(): List<OwnerTournamentItem> = withContext(Dispatchers.IO) {
+        val (code, text) = send("GET", "${baseUrl()}/api/owner/tournaments", null)
+        val arr = extractDataArray(code, text, "Không tải được danh sách giải đấu")
+        List(arr.length()) { i -> parseTournament(arr.getJSONObject(i)) }
+    }
+
+    suspend fun createOwnerTournament(
+        title: String,
+        courtId: String,
+        startsAt: String,
+        endsAt: String,
+        maxTeams: Int,
+        entryFee: Int,
+        prizePool: String,
+        contactPhone: String,
+        description: String,
+        sportType: String = "FOOTBALL",
+        formatType: String = "KNOCKOUT",
+    ): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("title", title)
+            put("courtId", courtId)
+            put("startsAt", startsAt)
+            put("endsAt", endsAt)
+            put("maxTeams", maxTeams)
+            put("entryFee", entryFee)
+            put("prizePool", prizePool)
+            put("contactPhone", contactPhone)
+            put("description", description)
+            put("sportType", sportType)
+            put("formatType", formatType)
+        }
+        val (code, text) = send("POST", "${baseUrl()}/api/owner/tournaments", payload.toString())
+        parseTournament(extractDataObject(code, text, "Không thể tạo giải đấu"))
+    }
+
+    suspend fun updateOwnerTournament(
+        id: String,
+        title: String,
+        courtId: String,
+        startsAt: String,
+        endsAt: String,
+        maxTeams: Int,
+        entryFee: Int,
+        prizePool: String,
+        contactPhone: String,
+        description: String,
+        sportType: String = "FOOTBALL",
+        formatType: String = "KNOCKOUT",
+    ): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("title", title)
+            put("courtId", courtId)
+            put("startsAt", startsAt)
+            put("endsAt", endsAt)
+            put("maxTeams", maxTeams)
+            put("entryFee", entryFee)
+            put("prizePool", prizePool)
+            put("contactPhone", contactPhone)
+            put("description", description)
+            put("sportType", sportType)
+            put("formatType", formatType)
+        }
+        val (code, text) = send("PUT", "${baseUrl()}/api/owner/tournaments/$id", payload.toString())
+        parseTournament(extractDataObject(code, text, "Không thể cập nhật giải đấu"))
+    }
+
+    suspend fun deleteOwnerTournament(id: String) = withContext(Dispatchers.IO) {
+        val (code, text) = send("DELETE", "${baseUrl()}/api/owner/tournaments/$id", null)
+        extractDataObject(code, text, "Không thể xóa giải đấu")
+    }
+
+    suspend fun addTournamentTeam(
+        tournamentId: String,
+        teamName: String,
+        captainName: String,
+        captainPhone: String,
+        feePaid: Boolean,
+        note: String,
+    ): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("teamName", teamName)
+            put("captainName", captainName)
+            put("captainPhone", captainPhone)
+            put("feePaid", feePaid)
+            put("note", note)
+        }
+        val (code, text) = send("POST", "${baseUrl()}/api/owner/tournaments/$tournamentId/teams", payload.toString())
+        parseTournament(extractDataObject(code, text, "Không thể thêm đội"))
+    }
+
+    suspend fun toggleTournamentTeamFee(tournamentId: String, teamId: String): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val (code, text) = send("PATCH", "${baseUrl()}/api/owner/tournaments/$tournamentId/teams/$teamId/toggle-fee", "{}")
+        parseTournament(extractDataObject(code, text, "Không thể cập nhật lệ phí"))
+    }
+
+    suspend fun deleteTournamentTeam(tournamentId: String, teamId: String): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val (code, text) = send("DELETE", "${baseUrl()}/api/owner/tournaments/$tournamentId/teams/$teamId", null)
+        parseTournament(extractDataObject(code, text, "Không thể xóa đội"))
+    }
+
+    // ==================== STAFF TOURNAMENTS (OPERATIONS) ====================
+
+    suspend fun getStaffTournaments(): List<OwnerTournamentItem> = withContext(Dispatchers.IO) {
+        val (code, text) = send("GET", "${baseUrl()}/api/staff/tournaments", null)
+        val arr = extractDataArray(code, text, "Không tải được danh sách giải đấu")
+        List(arr.length()) { i -> parseTournament(arr.getJSONObject(i)) }
+    }
+
+    suspend fun staffAddTournamentTeam(
+        tournamentId: String,
+        teamName: String,
+        captainName: String,
+        captainPhone: String,
+        feePaid: Boolean,
+        note: String,
+    ): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("teamName", teamName)
+            put("captainName", captainName)
+            put("captainPhone", captainPhone)
+            put("feePaid", feePaid)
+            put("note", note)
+        }
+        val (code, text) = send("POST", "${baseUrl()}/api/staff/tournaments/$tournamentId/teams", payload.toString())
+        parseTournament(extractDataObject(code, text, "Không thể ghi danh đội"))
+    }
+
+    suspend fun staffToggleTournamentTeamFee(tournamentId: String, teamId: String): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val (code, text) = send("PATCH", "${baseUrl()}/api/staff/tournaments/$tournamentId/teams/$teamId/toggle-fee", "{}")
+        parseTournament(extractDataObject(code, text, "Không thể cập nhật lệ phí"))
+    }
+
+    suspend fun staffToggleTournamentTeamCheckIn(tournamentId: String, teamId: String): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val (code, text) = send("PATCH", "${baseUrl()}/api/staff/tournaments/$tournamentId/teams/$teamId/toggle-checkin", "{}")
+        parseTournament(extractDataObject(code, text, "Không thể cập nhật check-in đội"))
+    }
+
+    private fun parseTournament(o: JSONObject): OwnerTournamentItem {
+        val teamsArr = o.optJSONArray("teams") ?: JSONArray()
+        val teams = List(teamsArr.length()) { idx ->
+            val tm = teamsArr.getJSONObject(idx)
+            TournamentTeamItem(
+                id = tm.optString("id"),
+                teamName = tm.optString("teamName"),
+                captainName = tm.optString("captainName", ""),
+                captainPhone = tm.optString("captainPhone", ""),
+                feePaid = tm.optBoolean("feePaid", false),
+                checkedIn = tm.optBoolean("checkedIn", false),
+                note = tm.optString("note", ""),
+            )
+        }
+        return OwnerTournamentItem(
+            id = o.optString("id"),
+            title = o.optString("title"),
+            courtId = o.optString("courtId"),
+            courtName = o.optString("courtName"),
+            address = o.optString("address", ""),
+            startsAt = o.optString("startsAt", ""),
+            endsAt = o.optString("endsAt", ""),
+            startsAtLocal = o.optString("startsAtLocal", ""),
+            endsAtLocal = o.optString("endsAtLocal", ""),
+            maxTeams = o.optInt("maxTeams", 8),
+            entryFee = o.optInt("entryFee", 0),
+            prizePool = o.optString("prizePool", ""),
+            contactPhone = o.optString("contactPhone", ""),
+            description = o.optString("description", ""),
+            sportType = o.optString("sportType", "FOOTBALL"),
+            formatType = o.optString("formatType", "KNOCKOUT"),
+            registeredTeamsCount = o.optInt("registeredTeamsCount", teams.size),
+            paidTeamsCount = o.optInt("paidTeamsCount", 0),
+            collectedFee = o.optLong("collectedFee", 0L),
+            teams = teams,
+            status = o.optString("status", "UPCOMING"),
+            isDemo = o.optBoolean("isDemo", false),
         )
     }
 

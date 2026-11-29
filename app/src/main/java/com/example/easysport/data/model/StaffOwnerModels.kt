@@ -1,5 +1,17 @@
 package com.example.easysport.data.model
 
+data class StaffQrCheckoutSession(
+    val paymentId: String,
+    val orderInvoiceNumber: String,
+    val checkoutUrl: String,
+    val amount: Int,
+    val status: String,
+    val isPaid: Boolean,
+    val isExpired: Boolean,
+    val expiresAt: String? = null,
+    val serverNow: String? = null,
+)
+
 data class StaffBookingItem(
     val id: String,
     val courtId: String,
@@ -318,4 +330,80 @@ data class OwnerInventoryStatsData(
 data class PosOrderItemRequest(
     val itemId: String,
     val quantity: Int,
+)
+
+data class SupplierLinkedItem(
+    val id: String,
+    val name: String,
+    val courtId: String,
+    val courtName: String,
+    val unit: String,
+    val importPrice: Int,
+    val stockQuantity: Int,
+    val lowStock: Boolean,
+)
+
+data class SupplierImportRecord(
+    val id: String,
+    val itemId: String,
+    val itemName: String,
+    val quantityDelta: Int,
+    val unitCost: Int,
+    val totalCost: Long,
+    val note: String,
+    val createdBy: String,
+    val createdAt: String,
+)
+
+data class OwnerSupplierItem(
+    val id: String,
+    val name: String,
+    val phone: String = "",
+    val email: String = "",
+    val address: String = "",
+    val category: String = "MIXED",
+    val notes: String = "",
+    val active: Boolean = true,
+    val linkedItemsCount: Int = 0,
+    val importOrderCount: Int = 0,
+    val totalImportSpend: Long = 0L,
+    val totalImportedUnits: Int = 0,
+    val lastImportAt: String = "",
+    val linkedItems: List<SupplierLinkedItem> = emptyList(),
+    val recentImports: List<SupplierImportRecord> = emptyList(),
+)
+
+data class TournamentTeamItem(
+    val id: String,
+    val teamName: String,
+    val captainName: String = "",
+    val captainPhone: String = "",
+    val feePaid: Boolean = false,
+    val checkedIn: Boolean = false,
+    val note: String = "",
+)
+
+data class OwnerTournamentItem(
+    val id: String,
+    val title: String,
+    val courtId: String,
+    val courtName: String,
+    val address: String = "",
+    val startsAt: String = "",
+    val endsAt: String = "",
+    val startsAtLocal: String = "",
+    val endsAtLocal: String = "",
+    val maxTeams: Int = 8,
+    val entryFee: Int = 0,
+    val prizePool: String = "",
+    val contactPhone: String = "",
+    val description: String = "",
+    val sportType: String = "FOOTBALL",
+    val formatType: String = "KNOCKOUT",
+    val registeredTeamsCount: Int = 0,
+    val paidTeamsCount: Int = 0,
+    val collectedFee: Long = 0L,
+    val teams: List<TournamentTeamItem> = emptyList(),
+    val status: String = "UPCOMING", // UPCOMING, ONGOING, ENDED
+    val isDemo: Boolean = false,
 )

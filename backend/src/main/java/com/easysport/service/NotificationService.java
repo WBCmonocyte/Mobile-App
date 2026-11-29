@@ -2,37 +2,66 @@ package com.easysport.service;
 
 import com.easysport.entity.Booking;
 import com.easysport.entity.Payment;
+import com.easysport.entity.RecurringPackage;
+import com.easysport.entity.Tournament;
+import com.easysport.entity.User;
 import com.easysport.entity.UserNotification;
+import com.easysport.repository.BookingRepository;
+import com.easysport.repository.TournamentRepository;
 import com.easysport.repository.UserNotificationRepository;
+import com.easysport.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private static final int MAX_NOTIFICATIONS = 50;
+    private static final Pattern DD_MM_YYYY = Pattern.compile("(\\d{2}/\\d{2}/\\d{4})");
+    private static final Pattern YYYY_MM_DD = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})");
+    private static final Pattern HH_MM = Pattern.compile("(\\d{1,2}:\\d{2})");
 
     private final UserNotificationRepository notifRepo;
-    private final com.easysport.repository.BookingRepository bookingRepository;
+    private final BookingRepository bookingRepository;
+    private final TournamentRepository tournamentRepository;
+    private final UserRepository userRepository;
     private final Clock clock;
 
     public NotificationService(UserNotificationRepository notifRepo,
-                               com.easysport.repository.BookingRepository bookingRepository,
+                               BookingRepository bookingRepository,
+                               Clock clock) {
+        this(notifRepo, bookingRepository, null, null, clock);
+    }
+
+    @Autowired
+    public NotificationService(UserNotificationRepository notifRepo,
+                               BookingRepository bookingRepository,
+                               @Autowired(required = false) TournamentRepository tournamentRepository,
+                               @Autowired(required = false) UserRepository userRepository,
                                Clock clock) {
         this.notifRepo = notifRepo;
         this.bookingRepository = bookingRepository;
+        this.tournamentRepository = tournamentRepository;
+        this.userRepository = userRepository;
         this.clock = clock;
     }
 
@@ -45,6 +74,9 @@ public class NotificationService {
     public UserNotification createNotification(String userId, String type,
                                                String title, String body,
                                                String bookingId, String dedupKey) {
+        if (userId == null || userId.isBlank()) {
+            return null;
+        }
         if (dedupKey != null && notifRepo.existsByDedupKey(dedupKey)) {
             log.debug("Notification already exists for dedupKey={}", dedupKey);
             return null;
@@ -92,8 +124,9 @@ public class NotificationService {
 
     @Transactional
     public void createBookingConfirmedNotif(Booking booking) {
+        if (booking == null || booking.getUserId() == null) return;
         String dedupKey = "BOOKING_CONFIRMED:" + booking.getId();
-        String timeRange = booking.getTimeRange();
+        String timeRange = booking.getTimeRange() != null ? booking.getTimeRange() : "";
         String dateLabel = booking.getDateLabel() != null ? booking.getDateLabel() : "";
         String body = String.format(
                 "Lịch đặt tại %s (%s, %s) đã được xác nhận thành công.",
@@ -104,14 +137,45 @@ public class NotificationService {
 
     @Transactional
     public void createPaymentReceivedNotif(Booking booking, Payment payment) {
+        if (booking == null || payment == null || booking.getUserId() == null) return;
         String dedupKey = "PAYMENT:" + payment.getId();
         String amount = payment.getAmount() != null
                 ? String.format("%,d đ", payment.getAmount()).replace(",", ".") : "?";
+        String methodText = switch (payment.getPaymentMethod() != null ? payment.getPaymentMethod().toUpperCase() : "") {
+            case "WALLET" -> "qua Ví EasySport";
+            case "CASH_ON_SITE" -> "tiền cọc 30% qua VietQR/SePay";
+            default -> "qua VietQR/SePay";
+        };
         String body = String.format(
-                "Hệ thống đã nhận được tiền đặt sân %s qua chuyển khoản VietQR.",
-                amount);
+                "Hệ thống đã ghi nhận thanh toán %s (%s) cho sân %s.",
+                amount, methodText, booking.getCourtName() != null ? booking.getCourtName() : "EasySport");
         createNotification(booking.getUserId(), "PAYMENT_RECEIVED",
                 "Xác nhận thanh toán", body, booking.getId(), dedupKey);
+    }
+
+    @Transactional
+    public void createHoldExpiredNotif(Booking booking) {
+        if (booking == null || booking.getUserId() == null) return;
+        String dedupKey = "HOLD_EXPIRED:" + booking.getId();
+        String courtName = booking.getCourtName() != null ? booking.getCourtName() : "Sân thể thao";
+        String timeRange = booking.getTimeRange() != null ? booking.getTimeRange() : "";
+        String dateLabel = booking.getDateLabel() != null ? booking.getDateLabel() : "";
+        String body = String.format(
+                "Đơn đặt sân tại %s (%s, %s) đã hết thời gian giữ chỗ thanh toán 5 phút và được tự động hủy. Khung giờ đã mở lại.",
+                courtName, timeRange, dateLabel);
+        createNotification(booking.getUserId(), "HOLD_EXPIRED",
+                "Hết thời gian giữ chỗ thanh toán", body, booking.getId(), dedupKey);
+    }
+
+    @Transactional
+    public void createRecurringHoldExpiredNotif(RecurringPackage pkg, String referenceBookingId) {
+        if (pkg == null || pkg.getUserId() == null) return;
+        String dedupKey = "HOLD_EXPIRED_PKG:" + pkg.getId();
+        String body = String.format(
+                "Gói lịch cố định %d buổi tại %s (%s, bắt đầu %s) đã hết thời gian giữ chỗ do chưa hoàn tất thanh toán.",
+                pkg.getTotalSessions(), pkg.getCourtName(), pkg.getTimeRange(), pkg.getStartDate());
+        createNotification(pkg.getUserId(), "HOLD_EXPIRED",
+                "Hết thời gian giữ chỗ lịch cố định", body, referenceBookingId, dedupKey);
     }
 
     @Transactional
@@ -172,35 +236,76 @@ public class NotificationService {
                 "Tiền đã vào Ví EasySport", body, referenceBookingId, dedupKey);
     }
 
+    @Transactional
+    public void notifyTournamentForAllUsers(Tournament tournament) {
+        if (tournament == null || userRepository == null) return;
+        String prefix = "TOURNAMENT:" + tournament.getId() + ":";
+        Set<String> existingKeys = new HashSet<>(notifRepo.findDedupKeysByPrefix(prefix));
+        List<User> users = userRepository.findByRole("USER");
+        if (users == null || users.isEmpty()) return;
+
+        String courtName = tournament.getCourt() != null && tournament.getCourt().getName() != null
+                ? tournament.getCourt().getName() : "Hệ thống sân EasySport";
+        String startText = tournament.getStartsAt() != null
+                ? tournament.getStartsAt().format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"))
+                : "sắp tới";
+        String title = "Giải đấu mới: " + tournament.getTitle();
+        String body = String.format(
+                "Giải đấu \"%s\" sắp khởi tranh tại %s (%s, tối đa %d đội). Vào mục Tin nổi bật để xem chi tiết!",
+                tournament.getTitle(), courtName, startText,
+                tournament.getMaxTeams() != null ? tournament.getMaxTeams() : 16);
+
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (User u : users) {
+            if (Boolean.TRUE.equals(u.getLocked())) continue;
+            String dedupKey = prefix + u.getId();
+            if (existingKeys.contains(dedupKey)) continue;
+            notifRepo.save(new UserNotification(
+                    UUID.randomUUID().toString(),
+                    u.getId(),
+                    "TOURNAMENT",
+                    title,
+                    body,
+                    null,
+                    dedupKey,
+                    now
+            ));
+            existingKeys.add(dedupKey);
+        }
+    }
+
     /**
-     * Chạy mỗi phút; tạo thông báo nhắc 2h cho booking CONFIRMED chưa bắt đầu.
-     * Chỉ tạo nếu chưa có (dedup_key).
+     * Chạy mỗi phút; tạo thông báo nhắc 1h trước giờ bắt đầu cho booking đã thanh toán/cọc/xác nhận.
+     * Chỉ tạo một lần theo dedup_key ("REMINDER_1H:<bookingId>").
      */
     @Scheduled(fixedDelay = 60_000)
     @Transactional
-    public void scheduleReminder2h() {
+    public void scheduleReminder1h() {
         LocalDateTime now = LocalDateTime.now(clock);
-        // Lấy tất cả booking CONFIRMED và lọc trong Java vì booking_date là String
-        List<Booking> candidates = bookingRepository.findByStatus("CONFIRMED");
+        List<String> eligibleStatuses = List.of("PAID", "DEPOSIT_PAID", "CONFIRMED");
+        List<Booking> candidates = bookingRepository.findByStatusIn(eligibleStatuses);
+        if (candidates == null || candidates.isEmpty()) {
+            return;
+        }
         for (Booking b : candidates) {
             if (b.getUserId() == null || b.getTimeRange() == null || b.getDateLabel() == null) continue;
             try {
-                // Parse giờ bắt đầu từ timeRange: "HH:mm-HH:mm" hoặc "HH:mm–HH:mm"
-                String startStr = b.getTimeRange().split("[-–]")[0].trim();
-                // Parse ngày từ dateLabel: hỗ trợ "dd/MM/yyyy" hoặc "yyyy-MM-dd"
-                java.time.LocalDate bookingDate = parseBookingDate(b.getDateLabel());
-                if (bookingDate == null) continue;
-                LocalDateTime startTime = bookingDate.atTime(
-                        java.time.LocalTime.parse(startStr,
-                                DateTimeFormatter.ofPattern("HH:mm")));
-                long minutesUntil = java.time.Duration.between(now, startTime).toMinutes();
-                if (minutesUntil >= 100 && minutesUntil <= 130) { // 100-130 phút ≈ 2h
-                    String dedupKey = "REMINDER_2H:" + b.getId();
+                LocalDate bookingDate = parseBookingDate(b.getDateLabel());
+                LocalTime startTimeOnly = parseStartTime(b.getTimeRange());
+                if (bookingDate == null || startTimeOnly == null) continue;
+
+                LocalDateTime startTime = bookingDate.atTime(startTimeOnly);
+                long minutesUntil = Duration.between(now, startTime).toMinutes();
+                if (minutesUntil >= 45 && minutesUntil <= 75) { // ~1h trước trận đấu
+                    String dedupKey = "REMINDER_1H:" + b.getId();
+                    String startStr = startTimeOnly.format(DateTimeFormatter.ofPattern("HH:mm"));
+                    String fieldInfo = b.getFieldDetail() != null && !b.getFieldDetail().isBlank()
+                            ? " · " + b.getFieldDetail() : "";
                     String body = String.format(
-                            "Trận đấu của bạn tại %s sẽ bắt đầu trong 2 giờ tới. Đừng quên mang đồ nhé!",
-                            b.getCourtName());
-                    createNotification(b.getUserId(), "REMINDER_2H",
-                            "Nhắc nhở trận đấu", body, b.getId(), dedupKey);
+                            "Trận đấu của bạn tại %s%s sẽ bắt đầu lúc %s (còn khoảng 1 giờ nữa). Đừng quên chuẩn bị đồ nhé!",
+                            b.getCourtName(), fieldInfo, startStr);
+                    createNotification(b.getUserId(), "REMINDER_1H",
+                            "Nhắc nhở lịch đấu (còn 1 giờ)", body, b.getId(), dedupKey);
                 }
             } catch (Exception e) {
                 log.warn("Cannot parse timeRange/date for booking {}: {}", b.getId(), e.getMessage());
@@ -208,17 +313,45 @@ public class NotificationService {
         }
     }
 
-    private java.time.LocalDate parseBookingDate(String dateLabel) {
-        if (dateLabel == null) return null;
-        // Try "dd/MM/yyyy"
-        try {
-            return java.time.LocalDate.parse(dateLabel,
-                    DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        } catch (Exception ignored) {}
-        // Try ISO "yyyy-MM-dd"
-        try {
-            return java.time.LocalDate.parse(dateLabel);
-        } catch (Exception ignored) {}
+    /**
+     * Quét định kỳ các giải đấu sắp tới để gửi thông báo cho người chơi (idempotent theo từng user & tournament).
+     */
+    @Scheduled(fixedDelay = 300_000, initialDelay = 15_000)
+    @Transactional
+    public void scheduleTournamentNotifications() {
+        if (tournamentRepository == null || userRepository == null) return;
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<Tournament> upcoming = tournamentRepository.findUpcomingTournaments(now);
+        if (upcoming == null || upcoming.isEmpty()) return;
+        for (Tournament t : upcoming) {
+            notifyTournamentForAllUsers(t);
+        }
+    }
+
+    private LocalDate parseBookingDate(String dateLabel) {
+        if (dateLabel == null || dateLabel.isBlank()) return null;
+        Matcher ddmmyyyy = DD_MM_YYYY.matcher(dateLabel);
+        if (ddmmyyyy.find()) {
+            try {
+                return LocalDate.parse(ddmmyyyy.group(1), DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            } catch (Exception ignored) {}
+        }
+        Matcher yyyymmdd = YYYY_MM_DD.matcher(dateLabel);
+        if (yyyymmdd.find()) {
+            try {
+                return LocalDate.parse(yyyymmdd.group(1));
+            } catch (Exception ignored) {}
+        }
         return null;
+    }
+
+    private LocalTime parseStartTime(String timeRange) {
+        if (timeRange == null || timeRange.isBlank()) return null;
+        String firstSlot = timeRange.split(",")[0].trim();
+        Matcher m = HH_MM.matcher(firstSlot);
+        if (!m.find()) return null;
+        String raw = m.group(1);
+        if (raw.length() == 4) raw = "0" + raw;
+        return LocalTime.parse(raw, DateTimeFormatter.ofPattern("HH:mm"));
     }
 }

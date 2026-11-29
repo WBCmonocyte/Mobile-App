@@ -1,10 +1,15 @@
 package com.easysport;
 
 import com.easysport.entity.Booking;
+import com.easysport.entity.Court;
 import com.easysport.entity.Payment;
+import com.easysport.entity.Tournament;
+import com.easysport.entity.User;
 import com.easysport.entity.UserNotification;
 import com.easysport.repository.BookingRepository;
+import com.easysport.repository.TournamentRepository;
 import com.easysport.repository.UserNotificationRepository;
+import com.easysport.repository.UserRepository;
 import com.easysport.service.BookingRules;
 import com.easysport.service.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,12 +23,17 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 class NotificationServiceTest {
 
     private UserNotificationRepository notifRepo;
     private BookingRepository bookingRepo;
+    private TournamentRepository tournamentRepo;
+    private UserRepository userRepo;
     private Clock clock;
     private NotificationService service;
 
@@ -31,9 +41,11 @@ class NotificationServiceTest {
     void setUp() {
         notifRepo = mock(UserNotificationRepository.class);
         bookingRepo = mock(BookingRepository.class);
+        tournamentRepo = mock(TournamentRepository.class);
+        userRepo = mock(UserRepository.class);
         // Fixed time: 2026-11-24 10:00:00 UTC (17:00:00 Vietnam time)
         clock = Clock.fixed(Instant.parse("2026-11-24T10:00:00Z"), BookingRules.ZONE);
-        service = new NotificationService(notifRepo, bookingRepo, clock);
+        service = new NotificationService(notifRepo, bookingRepo, tournamentRepo, userRepo, clock);
     }
 
     @Test
@@ -123,8 +135,8 @@ class NotificationServiceTest {
 
         verify(notifRepo).save(argThat(n ->
                 n.getDedupKey().equals("BOOKING_CONFIRMED:b100")
-                && n.getTitle().equals("Đặt sân thành công!")
-                && n.getBookingId().equals("b100")
+                        && n.getTitle().equals("Đặt sân thành công!")
+                        && n.getBookingId().equals("b100")
         ));
     }
 
@@ -136,40 +148,113 @@ class NotificationServiceTest {
         Booking booking = new Booking();
         booking.setId("b100");
         booking.setUserId("u1");
+        booking.setCourtName("Sân Thành Phát");
 
         Payment payment = new Payment();
         payment.setId("p200");
         payment.setAmount(150000);
+        payment.setPaymentMethod("QR_TRANSFER");
 
         service.createPaymentReceivedNotif(booking, payment);
 
         verify(notifRepo).save(argThat(n ->
                 n.getDedupKey().equals("PAYMENT:p200")
-                && n.getTitle().equals("Xác nhận thanh toán")
-                && n.getBody().contains("150.000 đ")
+                        && n.getTitle().equals("Xác nhận thanh toán")
+                        && n.getBody().contains("150.000 đ")
         ));
     }
 
     @Test
-    void scheduleReminder2h_notifiesForMatchInTwoHours() {
-        // Vietnam time now: 17:00
-        // Match start: 19:00 (120 minutes away -> in 100-130 min window)
+    void createHoldExpiredNotif_createsWithExpiredTypeAndDedupKey() {
+        when(notifRepo.existsByDedupKey(anyString())).thenReturn(false);
+        when(notifRepo.save(any(UserNotification.class))).thenAnswer(inv -> inv.getArgument(0));
+
         Booking booking = new Booking();
-        booking.setId("b_remind");
+        booking.setId("b_exp");
         booking.setUserId("u1");
-        booking.setCourtName("Sân MIC");
+        booking.setCourtName("Sân Hoàng Gia");
         booking.setTimeRange("19:00 - 20:30");
         booking.setDateLabel("24/11/2026");
-        booking.setStatus("CONFIRMED");
 
-        when(bookingRepo.findByStatus("CONFIRMED")).thenReturn(List.of(booking));
-        when(notifRepo.existsByDedupKey(anyString())).thenReturn(false);
-
-        service.scheduleReminder2h();
+        service.createHoldExpiredNotif(booking);
 
         verify(notifRepo).save(argThat(n ->
-                n.getDedupKey().equals("REMINDER_2H:b_remind")
-                && n.getTitle().equals("Nhắc nhở trận đấu")
+                n.getType().equals("HOLD_EXPIRED")
+                        && n.getDedupKey().equals("HOLD_EXPIRED:b_exp")
+                        && n.getBookingId().equals("b_exp")
+        ));
+    }
+
+    @Test
+    void scheduleReminder1h_notifiesForPaidAndDepositPaidBookingsInOneHour() {
+        // Vietnam time now: 17:00
+        // Match start: 18:00 (60 minutes away -> in 45..75 min window)
+        Booking paidBooking = new Booking();
+        paidBooking.setId("b_remind_1");
+        paidBooking.setUserId("u1");
+        paidBooking.setCourtName("Sân MIC");
+        paidBooking.setFieldDetail("Sân 7");
+        paidBooking.setTimeRange("18:00 - 19:30");
+        paidBooking.setDateLabel("Hôm nay, 24/11/2026");
+        paidBooking.setStatus("PAID");
+
+        Booking depositBooking = new Booking();
+        depositBooking.setId("b_remind_2");
+        depositBooking.setUserId("u2");
+        depositBooking.setCourtName("Sân Thành Phát");
+        depositBooking.setTimeRange("18:00 - 19:30");
+        depositBooking.setDateLabel("24/11/2026");
+        depositBooking.setStatus("DEPOSIT_PAID");
+
+        when(bookingRepo.findByStatusIn(anyList())).thenReturn(List.of(paidBooking, depositBooking));
+        when(notifRepo.existsByDedupKey(anyString())).thenReturn(false);
+
+        service.scheduleReminder1h();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(UserNotification.class);
+        verify(notifRepo, times(2)).save(captor.capture());
+        List<UserNotification> saved = captor.getAllValues();
+        assertTrue(saved.stream().anyMatch(n ->
+                n.getDedupKey().equals("REMINDER_1H:b_remind_1")
+                        && n.getType().equals("REMINDER_1H")
+                        && n.getTitle().contains("1 giờ")
+        ));
+        assertTrue(saved.stream().anyMatch(n ->
+                n.getDedupKey().equals("REMINDER_1H:b_remind_2")
+                        && n.getType().equals("REMINDER_1H")
+        ));
+    }
+
+    @Test
+    void scheduleTournamentNotifications_notifiesActiveUsersOncePerTournament() {
+        Court court = new Court();
+        court.setId("c1");
+        court.setName("Sân Thành Phát");
+        Tournament t = new Tournament(
+                "t1",
+                court,
+                "Giải Bóng Đá Mùa Đông",
+                LocalDateTime.of(2026, 12, 1, 8, 0),
+                LocalDateTime.of(2026, 12, 1, 18, 0),
+                8,
+                false
+        );
+
+        User activeUser = new User("u1", "0901234567", "hash", "Nguyễn Văn A", "a@test.vn", "HCM", "USER");
+        User lockedUser = new User("u2", "0909999999", "hash", "User Locked", "b@test.vn", "HCM", "USER");
+        lockedUser.setLocked(true);
+
+        when(tournamentRepo.findUpcomingTournaments(any())).thenReturn(List.of(t));
+        when(notifRepo.findDedupKeysByPrefix("TOURNAMENT:t1:")).thenReturn(List.of());
+        when(userRepo.findByRole("USER")).thenReturn(List.of(activeUser, lockedUser));
+
+        service.scheduleTournamentNotifications();
+
+        verify(notifRepo, times(1)).save(argThat(n ->
+                n.getUserId().equals("u1")
+                        && n.getType().equals("TOURNAMENT")
+                        && n.getDedupKey().equals("TOURNAMENT:t1:u1")
+                        && n.getTitle().contains("Giải Bóng Đá Mùa Đông")
         ));
     }
 }

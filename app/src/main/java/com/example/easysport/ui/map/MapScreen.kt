@@ -46,12 +46,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.Court
+import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.data.repository.SampleData
 import com.example.easysport.location.LocationHelper
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsLogoMark
+import com.example.easysport.ui.common.LocalAppLanguage
 import com.example.easysport.ui.common.oneDecimal
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
 import com.example.easysport.util.CourtDistanceConstants
 import com.example.easysport.util.CourtDistanceUtils
@@ -100,7 +103,9 @@ fun MapScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            com.example.easysport.data.repository.CourtStore.refresh(context)
+            if (com.example.easysport.data.repository.CourtStore.courts.value.isEmpty()) {
+                com.example.easysport.data.repository.CourtStore.refresh(context)
+            }
             viewModel.refreshLocation(context)
             kotlinx.coroutines.awaitCancellation()
         }
@@ -174,43 +179,54 @@ fun MapScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .background(EsColors.Surface)
         ) {
-            // Google Maps thật
-            GoogleMap(
-                modifier = Modifier.fillMaxSize(),
-                cameraPositionState = cameraPositionState,
-                contentPadding = PaddingValues(bottom = 220.dp),
-                properties = MapProperties(
-                    isMyLocationEnabled = uiState.isLocationPermissionGranted && uiState.hasUserLocation
-                ),
-                uiSettings = MapUiSettings(
-                    myLocationButtonEnabled = false,
-                    zoomControlsEnabled = false,
-                    compassEnabled = true,
-                    mapToolbarEnabled = false
-                ),
-                onMapLoaded = {
-                    isMapLoaded = true
-                }
-            ) {
-                // Tạo và cache BitmapDescriptors bên trong GoogleMap khi đối tượng bản đồ đã sẵn sàng
-                val markerIcons = remember(context) {
-                    mapOf(
-                        false to createCourtMarkerBitmap(context, isSelected = false),
-                        true to createCourtMarkerBitmap(context, isSelected = true)
-                    )
-                }
+            var mapMounted by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(180)
+                mapMounted = true
+            }
 
-                // Marker cho các sân có tọa độ hợp lệ
-                uiState.filteredCourts.forEach { item ->
-                    if (item.hasCoordinates) {
-                        val pos = LatLng(item.court.latitude!!, item.court.longitude!!)
-                        val isSelected = item.court.id == uiState.selectedCourtId
-                        Marker(
-                            state = rememberMarkerState(key = item.court.id, position = pos),
+            if (mapMounted) {
+                // Google Maps thật
+                GoogleMap(
+                    modifier = Modifier.fillMaxSize(),
+                    cameraPositionState = cameraPositionState,
+                    contentPadding = PaddingValues(bottom = 220.dp),
+                    properties = MapProperties(
+                        isMyLocationEnabled = uiState.isLocationPermissionGranted && uiState.hasUserLocation
+                    ),
+                    uiSettings = MapUiSettings(
+                        myLocationButtonEnabled = false,
+                        zoomControlsEnabled = false,
+                        compassEnabled = true,
+                        mapToolbarEnabled = false
+                    ),
+                    onMapLoaded = {
+                        isMapLoaded = true
+                    }
+                ) {
+                    // Tạo và cache BitmapDescriptors theo từng loại môn thể thao + trạng thái chọn
+                    val markerIcons = remember(context) {
+                        buildMap {
+                            MarkerSportKind.entries.forEach { kind ->
+                                put(kind to false, createCourtMarkerBitmap(context, kind, isSelected = false))
+                                put(kind to true, createCourtMarkerBitmap(context, kind, isSelected = true))
+                            }
+                        }
+                    }
+
+                    // Marker cho các sân có tọa độ hợp lệ
+                    uiState.filteredCourts.forEach { item ->
+                        if (item.hasCoordinates) {
+                            val pos = LatLng(item.court.latitude!!, item.court.longitude!!)
+                            val isSelected = item.court.id == uiState.selectedCourtId
+                            val sportKind = resolveMarkerSportKind(item.court.sportType)
+                            Marker(
+                                state = rememberMarkerState(key = item.court.id, position = pos),
                             title = item.court.name,
                             snippet = "${item.court.sportType} · ${item.formattedDistance}",
-                            icon = markerIcons[isSelected],
+                            icon = markerIcons[sportKind to isSelected],
                             anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f),
                             zIndex = if (isSelected) 2f else 1f,
                             onClick = {
@@ -219,6 +235,18 @@ fun MapScreen(
                             }
                         )
                     }
+                }
+            }
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = EsColors.Primary,
+                        modifier = Modifier.size(30.dp),
+                        strokeWidth = 2.5.dp
+                    )
                 }
             }
 
@@ -298,13 +326,14 @@ fun MapScreen(
                     shadowElevation = 3.dp,
                     border = BorderStroke(0.5.dp, Color(0xFFE2E8F0))
                 ) {
+                    val selectedSportDisplay = LanguageStore.sportLabel(uiState.selectedSport, LocalAppLanguage.current).lowercase()
                     Text(
                         text = if (uiState.filteredCourts.isEmpty()) {
-                            "Không tìm thấy sân ${uiState.selectedSport.lowercase()}"
+                            tr("Không tìm thấy sân ${uiState.selectedSport.lowercase()}", "No $selectedSportDisplay courts found")
                         } else if (uiState.hasUserLocation) {
-                            "${uiState.nearbyCourtsCount} sân ${uiState.selectedSport.lowercase()} gần bạn"
+                            tr("${uiState.nearbyCourtsCount} sân ${uiState.selectedSport.lowercase()} gần bạn", "${uiState.nearbyCourtsCount} $selectedSportDisplay court(s) nearby")
                         } else {
-                            "${uiState.nearbyCourtsCount} sân ${uiState.selectedSport.lowercase()} trong hệ thống"
+                            tr("${uiState.nearbyCourtsCount} sân ${uiState.selectedSport.lowercase()} trong hệ thống", "${uiState.nearbyCourtsCount} $selectedSportDisplay court(s) available")
                         },
                         fontSize = 12.sp,
                         color = Color(0xFF475569),
@@ -426,7 +455,7 @@ private fun MapHeader(modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = "Bản đồ",
+            text = tr("Bản đồ", "Map"),
             color = EsColors.Title,
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
@@ -474,7 +503,7 @@ private fun MapSearchBar(
             Box(Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Tìm sân hoặc khu vực",
+                        text = tr("Tìm sân hoặc khu vực", "Search court or area"),
                         color = Color(0xFF94A3B8),
                         fontSize = 15.sp
                     )
@@ -540,7 +569,7 @@ private fun SportFilterChips(
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        text = sport,
+                        text = LanguageStore.sportLabel(sport, LocalAppLanguage.current),
                         color = if (isSelected) Color.White else Color(0xFF334155),
                         fontSize = 14.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -760,15 +789,38 @@ private fun MapPreview() {
     MapScreen()
 }
 
+internal enum class MarkerSportKind {
+    FOOTBALL,
+    BADMINTON,
+    PICKLEBALL,
+    OTHER_BALL,
+}
+
+internal fun resolveMarkerSportKind(sportType: String?): MarkerSportKind {
+    val normalized = java.text.Normalizer
+        .normalize(sportType.orEmpty().trim().lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        .replace('đ', 'd')
+    return when {
+        normalized.contains("bong da") || normalized.contains("football") || normalized.contains("soccer") ->
+            MarkerSportKind.FOOTBALL
+        normalized.contains("cau long") || normalized.contains("badminton") ->
+            MarkerSportKind.BADMINTON
+        normalized.contains("pickleball") || normalized.contains("pickle") ->
+            MarkerSportKind.PICKLEBALL
+        else -> MarkerSportKind.OTHER_BALL
+    }
+}
+
 /**
  * Tạo BitmapDescriptor hình giọt nước cho ghim sân:
- * - Màu #3B82C4 (thường) và #1D4E89 (đang chọn)
- * - Viền trắng dày 2.5dp
- * - Biểu tượng thể thao màu trắng ở tâm
+ * - Giữ nguyên ghim màu xanh #3B82C4 (thường) và #1D4E89 (đang chọn), viền trắng 2.5dp
+ * - Biểu tượng trắng theo môn thể thao: quả bóng (Bóng đá), quả cầu lông (Cầu lông), vợt (Pickleball)
  * - Neo tại chóp dưới (0.5f, 1.0f)
  */
 private fun createCourtMarkerBitmap(
     context: android.content.Context,
+    sportKind: MarkerSportKind,
     isSelected: Boolean
 ): com.google.android.gms.maps.model.BitmapDescriptor {
     return try {
@@ -831,30 +883,121 @@ private fun createCourtMarkerBitmap(
         }
         canvas.drawPath(path, strokePaint)
 
-        // Biểu tượng thể thao trắng (hình quả bóng thể thao với đường rãnh trắng)
-        val iconRadius = radius * 0.44f
-        val iconStrokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        val whiteStroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = android.graphics.Color.WHITE
             style = android.graphics.Paint.Style.STROKE
-            this.strokeWidth = 1.8f * density
+            this.strokeWidth = 1.6f * density
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
         }
-        canvas.drawCircle(centerX, centerY, iconRadius, iconStrokePaint)
+        val whiteFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = android.graphics.Paint.Style.FILL
+        }
 
-        val seamPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            style = android.graphics.Paint.Style.STROKE
-            this.strokeWidth = 1.2f * density
+        when (sportKind) {
+            MarkerSportKind.FOOTBALL -> {
+                // Quả bóng đá: viền tròn + ngũ giác đặc ở tâm + 5 rãnh nối ra ngoài
+                val iconRadius = radius * 0.48f
+                canvas.drawCircle(centerX, centerY, iconRadius, whiteStroke)
+
+                val pentR = iconRadius * 0.36f
+                val pentPath = android.graphics.Path()
+                val seamPaint = android.graphics.Paint(whiteStroke).apply {
+                    this.strokeWidth = 1.15f * density
+                }
+                for (i in 0 until 5) {
+                    val angle = Math.toRadians((-90 + i * 72).toDouble())
+                    val px = centerX + (pentR * kotlin.math.cos(angle)).toFloat()
+                    val py = centerY + (pentR * kotlin.math.sin(angle)).toFloat()
+                    if (i == 0) pentPath.moveTo(px, py) else pentPath.lineTo(px, py)
+                    val outerX = centerX + (iconRadius * 0.96f * kotlin.math.cos(angle)).toFloat()
+                    val outerY = centerY + (iconRadius * 0.96f * kotlin.math.sin(angle)).toFloat()
+                    canvas.drawLine(px, py, outerX, outerY, seamPaint)
+                }
+                pentPath.close()
+                canvas.drawPath(pentPath, whiteFill)
+            }
+
+            MarkerSportKind.BADMINTON -> {
+                // Quả cầu lông (theo hình SportIcons.Badminton): đế cầu tròn dưới + chùm lông xòe trên
+                val scale = (radius * 1.15f) / 24f
+                fun sx(v: Float) = centerX + (v - 12f) * scale
+                fun sy(v: Float) = centerY + (v - 12.5f) * scale
+
+                val featherStroke = android.graphics.Paint(whiteStroke).apply {
+                    this.strokeWidth = 1.45f * density
+                }
+                val skirtPath = android.graphics.Path().apply {
+                    moveTo(sx(5f), sy(3.5f))
+                    lineTo(sx(19f), sy(3.5f))
+                    lineTo(sx(15f), sy(15.5f))
+                    lineTo(sx(9f), sy(15.5f))
+                    close()
+                }
+                canvas.drawPath(skirtPath, featherStroke)
+
+                val ribStroke = android.graphics.Paint(whiteStroke).apply {
+                    this.strokeWidth = 1.1f * density
+                }
+                canvas.drawLine(sx(9f), sy(3.5f), sx(11f), sy(15.5f), ribStroke)
+                canvas.drawLine(sx(15f), sy(3.5f), sx(13f), sy(15.5f), ribStroke)
+                canvas.drawLine(sx(7f), sy(9.2f), sx(17f), sy(9.2f), ribStroke)
+
+                val corkRect = android.graphics.RectF(sx(9f), sy(13.2f), sx(15f), sy(20.6f))
+                canvas.drawArc(corkRect, 0f, 180f, true, whiteFill)
+            }
+
+            MarkerSportKind.PICKLEBALL -> {
+                // Vợt Pickleball: mặt vợt bo tròn có lỗ đặc trưng + cán vợt dưới
+                val scale = (radius * 1.15f) / 24f
+                fun px(v: Float) = centerX + (v - 12f) * scale
+                fun py(v: Float) = centerY + (v - 12f) * scale
+
+                val paddleRect = android.graphics.RectF(px(5.2f), py(2.2f), px(18.8f), py(15.6f))
+                val corner = 4.2f * scale
+                val paddleTint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.argb(45, 255, 255, 255)
+                    style = android.graphics.Paint.Style.FILL
+                }
+                canvas.drawRoundRect(paddleRect, corner, corner, paddleTint)
+                canvas.drawRoundRect(paddleRect, corner, corner, whiteStroke)
+
+                // Cán vợt đặc màu trắng phía dưới
+                val handleRect = android.graphics.RectF(px(10.3f), py(15.6f), px(13.7f), py(21.8f))
+                canvas.drawRoundRect(handleRect, 1.3f * scale, 1.3f * scale, whiteFill)
+
+                // 4 chấm nhỏ đặc trưng trên mặt vợt pickleball
+                val holeR = 0.9f * scale
+                canvas.drawCircle(px(9.6f), py(6.8f), holeR, whiteFill)
+                canvas.drawCircle(px(14.4f), py(6.8f), holeR, whiteFill)
+                canvas.drawCircle(px(9.6f), py(10.8f), holeR, whiteFill)
+                canvas.drawCircle(px(14.4f), py(10.8f), holeR, whiteFill)
+            }
+
+            MarkerSportKind.OTHER_BALL -> {
+                // Bóng thể thao chung (Tennis / khác)
+                val iconRadius = radius * 0.46f
+                canvas.drawCircle(centerX, centerY, iconRadius, whiteStroke)
+                val seamPaint = android.graphics.Paint(whiteStroke).apply {
+                    this.strokeWidth = 1.25f * density
+                }
+                val leftArc = android.graphics.RectF(
+                    centerX - iconRadius * 1.35f,
+                    centerY - iconRadius * 0.72f,
+                    centerX - iconRadius * 0.12f,
+                    centerY + iconRadius * 0.72f
+                )
+                val rightArc = android.graphics.RectF(
+                    centerX + iconRadius * 0.12f,
+                    centerY - iconRadius * 0.72f,
+                    centerX + iconRadius * 1.35f,
+                    centerY + iconRadius * 0.72f
+                )
+                canvas.drawArc(leftArc, -75f, 150f, false, seamPaint)
+                canvas.drawArc(rightArc, 105f, 150f, false, seamPaint)
+            }
         }
-        // Đường chỉ dọc
-        canvas.drawLine(centerX, centerY - iconRadius, centerX, centerY + iconRadius, seamPaint)
-        // Đường cong bán nguyệt ngang tạo họa tiết quả bóng
-        val seamRect = android.graphics.RectF(
-            centerX - iconRadius,
-            centerY - iconRadius * 0.55f,
-            centerX + iconRadius,
-            centerY + iconRadius * 0.55f
-        )
-        canvas.drawArc(seamRect, 0f, 180f, false, seamPaint)
 
         com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(bitmap)
     } catch (e: Exception) {

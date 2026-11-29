@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +21,8 @@ public interface CourtHoldRepository extends JpaRepository<CourtHold, String> {
     Optional<CourtHold> findByBookingId(String bookingId);
 
     Optional<CourtHold> findByRecurringPackageId(String recurringPackageId);
+
+    List<CourtHold> findByUserIdAndStatusInOrderByCreatedAtDesc(String userId, Collection<String> statuses);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT h FROM CourtHold h WHERE h.id = :id")

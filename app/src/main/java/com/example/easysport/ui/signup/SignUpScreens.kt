@@ -70,6 +70,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.easysport.ui.common.LanguageTogglePill
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.login.AuthTextField
 import com.example.easysport.ui.login.Background
 import com.example.easysport.ui.login.BodyColor
@@ -106,24 +108,29 @@ fun SignUpDetailsScreen(
         SignUpHeader(step = 1)
 
         Spacer(Modifier.height(24.dp))
-        ScreenTitle("Join the game.")
+        ScreenTitle(tr("Tham gia sân đấu.", "Join the game."))
         Spacer(Modifier.height(8.dp))
-        ScreenSubtitle("Your next field is just a few taps away.")
+        ScreenSubtitle(
+            tr(
+                "Sân chơi tiếp theo chỉ cách bạn vài chạm.",
+                "Your next field is just a few taps away."
+            )
+        )
 
         Spacer(Modifier.height(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            FormField("Full name", errors.fullName) {
+            FormField(tr("Họ và tên", "Full name"), errors.fullName) {
                 AuthTextField(
                     value = form.fullName,
                     onValueChange = { onFormChange(form.copy(fullName = it)) },
-                    placeholder = "Enter your full name",
+                    placeholder = tr("Nhập họ và tên của bạn", "Enter your full name"),
                     leadingIcon = Icons.Outlined.Person,
                     keyboardType = KeyboardType.Text,
                     capitalization = KeyboardCapitalization.Words,
                     isError = errors.fullName != null,
                 )
             }
-            FormField("Day of Birth", errors.dob) {
+            FormField(tr("Ngày sinh", "Date of Birth"), errors.dob) {
                 Box {
                     AuthTextField(
                         value = form.dob?.format(DOB_FORMAT).orEmpty(),
@@ -144,11 +151,11 @@ fun SignUpDetailsScreen(
                     )
                 }
             }
-            FormField("Phone number", errors.phone) {
+            FormField(tr("Số điện thoại", "Phone number"), errors.phone) {
                 AuthTextField(
                     value = form.phone,
                     onValueChange = { onFormChange(form.copy(phone = it)) },
-                    placeholder = "Enter your phone number",
+                    placeholder = tr("Nhập số điện thoại", "Enter your phone number"),
                     leadingIcon = Icons.Outlined.Phone,
                     keyboardType = KeyboardType.Phone,
                     isError = errors.phone != null,
@@ -164,11 +171,11 @@ fun SignUpDetailsScreen(
                     isError = errors.email != null,
                 )
             }
-            FormField("Address", errors.address) {
+            FormField(tr("Địa chỉ", "Address"), errors.address) {
                 AuthTextField(
                     value = form.address,
                     onValueChange = { onFormChange(form.copy(address = it)) },
-                    placeholder = "Enter your address",
+                    placeholder = tr("Nhập địa chỉ của bạn", "Enter your address"),
                     leadingIcon = Icons.Outlined.LocationOn,
                     keyboardType = KeyboardType.Text,
                     capitalization = KeyboardCapitalization.Words,
@@ -179,7 +186,7 @@ fun SignUpDetailsScreen(
         }
 
         Spacer(Modifier.height(24.dp))
-        PrimaryButton(text = "Next", onClick = onNext)
+        PrimaryButton(text = tr("Tiếp theo", "Next"), onClick = onNext)
 
         Spacer(Modifier.height(20.dp))
         Row(
@@ -187,9 +194,9 @@ fun SignUpDetailsScreen(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Already have an account? ", color = BodyColor, fontSize = 14.sp)
+            Text(tr("Đã có tài khoản? ", "Already have an account? "), color = BodyColor, fontSize = 14.sp)
             Text(
-                text = "Sign in",
+                text = tr("Đăng nhập", "Sign in"),
                 color = Primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -238,26 +245,31 @@ fun SignUpPasswordScreen(
         )
 
         Spacer(Modifier.height(12.dp))
-        ScreenTitle("One last step.")
+        ScreenTitle(tr("Bước cuối cùng.", "One last step."))
         Spacer(Modifier.height(8.dp))
-        ScreenSubtitle("Create a password to keep your account safe.\nThen you’re ready to play.")
+        ScreenSubtitle(
+            tr(
+                "Tạo mật khẩu để bảo vệ tài khoản của bạn.\nSau đó bạn đã sẵn sàng ra sân!",
+                "Create a password to keep your account safe.\nThen you’re ready to play."
+            )
+        )
 
         Spacer(Modifier.height(28.dp))
-        FormField("Password", error = null) {
+        FormField(tr("Mật khẩu", "Password"), error = null) {
             PasswordField(
                 value = form.password,
                 onValueChange = { onFormChange(form.copy(password = it)) },
-                placeholder = "Enter your password",
+                placeholder = tr("Nhập mật khẩu của bạn", "Enter your password"),
                 isError = errors.password != null,
             )
         }
 
         Spacer(Modifier.height(16.dp))
-        FormField("Confirm password", errors.confirmPassword) {
+        FormField(tr("Xác nhận mật khẩu", "Confirm password"), errors.confirmPassword) {
             PasswordField(
                 value = form.confirmPassword,
                 onValueChange = { onFormChange(form.copy(confirmPassword = it)) },
-                placeholder = "Re-enter your password",
+                placeholder = tr("Nhập lại mật khẩu", "Re-enter your password"),
                 isError = errors.confirmPassword != null,
                 imeAction = ImeAction.Done,
             )
@@ -274,7 +286,10 @@ fun SignUpPasswordScreen(
             )
             Spacer(Modifier.size(8.dp))
             Text(
-                text = "Use at least 8 characters, including a number.",
+                text = tr(
+                    "Sử dụng ít nhất 8 ký tự, bao gồm ít nhất 1 chữ số.",
+                    "Use at least 8 characters, including a number."
+                ),
                 color = hintColor,
                 fontSize = 12.sp,
             )
@@ -292,7 +307,7 @@ fun SignUpPasswordScreen(
 
         Spacer(Modifier.height(24.dp))
         PrimaryButton(
-            text = "Gửi mã xác nhận",
+            text = tr("Gửi mã xác nhận", "Send verification code"),
             onClick = onComplete,
             enabled = !isLoading,
             isLoading = isLoading,
@@ -302,15 +317,19 @@ fun SignUpPasswordScreen(
         val linkStyle = TextLinkStyles(
             style = SpanStyle(color = Primary, fontWeight = FontWeight.SemiBold),
         )
+        val termsIntro = tr("Bằng việc tiếp tục, bạn đồng ý với ", "By continuing, you agree to our ")
+        val termsLabel = tr("Điều khoản dịch vụ", "Terms of Service")
+        val termsJoin = tr(" và ", " and ")
+        val privacyLabel = tr("Chính sách bảo mật.", "Privacy Policy.")
         Text(
             text = buildAnnotatedString {
-                append("By continuing, you agree to our ")
+                append(termsIntro)
                 withLink(LinkAnnotation.Clickable("terms", linkStyle) { onTerms() }) {
-                    append("Terms of Service")
+                    append(termsLabel)
                 }
-                append(" and ")
+                append(termsJoin)
                 withLink(LinkAnnotation.Clickable("privacy", linkStyle) { onPrivacy() }) {
-                    append("Privacy Policy.")
+                    append(privacyLabel)
                 }
             },
             color = BodyColor,
@@ -339,7 +358,7 @@ fun SignUpPasswordScreen(
             )
             Spacer(Modifier.size(8.dp))
             Text(
-                text = "Back to your details",
+                text = tr("Quay lại thông tin cá nhân", "Back to your details"),
                 color = Primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -374,14 +393,17 @@ internal fun SignUpVerificationScreen(
         Spacer(Modifier.height(16.dp))
         SignUpHeader(step = 3)
         Spacer(Modifier.height(24.dp))
-        ScreenTitle("Xác nhận email")
+        ScreenTitle(tr("Xác nhận email", "Verify email"))
         Spacer(Modifier.height(8.dp))
-        Text("Nhập mã 6 chữ số đã gửi tới $email", color = BodyColor)
+        Text(
+            tr("Nhập mã 6 chữ số đã gửi tới $email", "Enter the 6-digit code sent to $email"),
+            color = BodyColor
+        )
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = code,
             onValueChange = { code = it.filter { char -> char in '0'..'9' }.take(6) },
-            label = { Text("Mã xác nhận") },
+            label = { Text(tr("Mã xác nhận", "Verification code")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             enabled = !isLoading,
@@ -393,15 +415,18 @@ internal fun SignUpVerificationScreen(
         }
         Spacer(Modifier.height(16.dp))
         PrimaryButton(
-            text = "Xác nhận",
+            text = tr("Xác nhận", "Verify"),
             onClick = { onVerify(code) },
             enabled = !isLoading && code.length == 6,
         )
         TextButton(onClick = onResend, enabled = !isLoading && resendSeconds == 0) {
-            Text(if (resendSeconds > 0) "Gửi lại mã ($resendSeconds giây)" else "Gửi lại mã")
+            Text(
+                if (resendSeconds > 0) tr("Gửi lại mã ($resendSeconds giây)", "Resend code (${resendSeconds}s)")
+                else tr("Gửi lại mã", "Resend code")
+            )
         }
         TextButton(onClick = onBack, enabled = !isLoading) {
-            Text("Quay lại")
+            Text(tr("Quay lại", "Back"))
         }
     }
 }
@@ -421,7 +446,7 @@ private fun ScreenContainer(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** Logo + chỉ báo "Step x of y" ở góc phải. */
+/** Logo + nút chuyển VI/EN + chỉ báo bước ở góc phải. */
 @Composable
 private fun SignUpHeader(step: Int, totalSteps: Int = 3) {
     Row(
@@ -430,24 +455,30 @@ private fun SignUpHeader(step: Int, totalSteps: Int = 3) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         BrandHeader()
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = "Step $step of $totalSteps",
-                color = Primary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(totalSteps) { index ->
-                    Box(
-                        Modifier
-                            .size(width = 22.dp, height = 3.dp)
-                            .background(
-                                color = if (index < step) Primary else LogoBg,
-                                shape = RoundedCornerShape(2.dp),
-                            ),
-                    )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LanguageTogglePill(compact = true)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = tr("Bước $step/$totalSteps", "Step $step of $totalSteps"),
+                    color = Primary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(totalSteps) { index ->
+                        Box(
+                            Modifier
+                                .size(width = 18.dp, height = 3.dp)
+                                .background(
+                                    color = if (index < step) Primary else LogoBg,
+                                    shape = RoundedCornerShape(2.dp),
+                                ),
+                        )
+                    }
                 }
             }
         }
@@ -507,7 +538,7 @@ private fun PasswordField(
         trailingIcon = {
             Icon(
                 imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                contentDescription = if (visible) "Ẩn mật khẩu" else "Hiện mật khẩu",
+                contentDescription = if (visible) tr("Ẩn mật khẩu", "Hide password") else tr("Hiện mật khẩu", "Show password"),
                 tint = IconTint,
                 modifier = Modifier
                     .size(24.dp)
@@ -583,9 +614,9 @@ private fun DobPickerDialog(
                         onConfirm(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate())
                     }
                 },
-            ) { Text("Đồng ý") }
+            ) { Text(tr("Đồng ý", "OK")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Hủy") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Hủy", "Cancel")) } },
     ) {
         DatePicker(state = state)
     }

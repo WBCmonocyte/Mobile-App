@@ -39,7 +39,9 @@ class NotificationViewModel(
                 .onSuccess { items ->
                     _uiState.value = if (items.isEmpty()) NotifUiState.Empty
                     else NotifUiState.Success(items)
-                    _unreadCount.value = items.count { !it.isRead }
+                    val unread = items.count { !it.isRead }
+                    _unreadCount.value = unread
+                    com.example.easysport.data.repository.NotificationBadgeStore.setCount(unread)
                 }
                 .onFailure { e ->
                     _uiState.value = NotifUiState.Error(
@@ -59,7 +61,9 @@ class NotificationViewModel(
                     if (it.id == id) it.copy(isRead = true) else it
                 }
                 _uiState.value = NotifUiState.Success(updated)
-                _unreadCount.value = updated.count { !it.isRead }
+                val unread = updated.count { !it.isRead }
+                _unreadCount.value = unread
+                com.example.easysport.data.repository.NotificationBadgeStore.setCount(unread)
             }
         }
     }
@@ -72,6 +76,7 @@ class NotificationViewModel(
                 val updated = current.items.map { it.copy(isRead = true) }
                 _uiState.value = NotifUiState.Success(updated)
                 _unreadCount.value = 0
+                com.example.easysport.data.repository.NotificationBadgeStore.setCount(0)
             }
         }
     }

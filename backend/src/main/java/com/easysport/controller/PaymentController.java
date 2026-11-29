@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
@@ -52,7 +53,30 @@ public class PaymentController {
 
         Payment payment = paymentOpt.get();
         if ("PAID".equalsIgnoreCase(payment.getStatus())) {
-            return ResponseEntity.ok(renderInfoPage("Giao dịch này đã được thanh toán thành công.", "success"));
+            return ResponseEntity.ok(renderInfoPage(
+                    "Giao dịch này đã được thanh toán thành công.",
+                    "success",
+                    payment.getOrderInvoiceNumber()
+            ));
+        }
+
+        if (SepayService.isStaffCounterPayment(payment)) {
+            if (!"PENDING".equalsIgnoreCase(payment.getStatus())
+                    || (payment.getExpiresAt() != null && java.time.LocalDateTime.now(clock).isAfter(payment.getExpiresAt()))) {
+                return ResponseEntity.status(HttpStatus.GONE)
+                        .body(renderErrorPage("Phiên thanh toán QR tại quầy đã hết hạn. Vui lòng tạo mã mới trên ứng dụng."));
+            }
+            try {
+                String html = sepayService.renderStaffCheckoutHtml(payment);
+                HttpHeaders headers = new HttpHeaders();
+                headers.setCacheControl("no-store");
+                headers.set("Referrer-Policy", "no-referrer");
+                headers.setContentType(new MediaType("text", "html", StandardCharsets.UTF_8));
+                return new ResponseEntity<>(html, headers, HttpStatus.OK);
+            } catch (Exception e) {
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                        .body(renderErrorPage("Không thể khởi tạo cổng thanh toán: " + e.getMessage()));
+            }
         }
 
         Optional<Booking> bookingOpt = bookingRepository.findById(payment.getBookingId());
@@ -97,13 +121,25 @@ public class PaymentController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(renderErrorPage("Không tìm thấy phiên thanh toán."));
         }
         Payment payment = paymentOpt.get();
+        if (SepayService.isStaffCounterPayment(payment)) {
+            boolean ok = sepayService.confirmStaffMockPayment(payment);
+            if (ok) {
+                return ResponseEntity.ok(renderInfoPage("Thanh toán thành công!<br/>Vui lòng quay lại màn hình Thu ngân <b>EasySport</b> để hoàn tất.", "success"));
+            } else {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(renderErrorPage("Không thể xác nhận thanh toán (phiên đã hết hạn hoặc không hợp lệ)."));
+            }
+        }
         Optional<Booking> bookingOpt = bookingRepository.findById(payment.getBookingId());
         if (bookingOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(renderErrorPage("Không tìm thấy đơn đặt sân."));
         }
         boolean ok = sepayService.confirmMockPayment(payment, bookingOpt.get());
         if (ok) {
-            return ResponseEntity.ok(renderInfoPage("Thanh toán thành công!<br/>Vui lòng quay lại ứng dụng <b>EasySport</b> để xem chi tiết lịch đặt.", "success"));
+            return ResponseEntity.ok(renderInfoPage(
+                    "Thanh toán thành công!<br/>Vui lòng quay lại ứng dụng <b>EasySport</b> để xem chi tiết lịch đặt.",
+                    "success",
+                    payment.getOrderInvoiceNumber()
+            ));
         } else {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(renderErrorPage("Không thể xác nhận thanh toán (đơn đã hết hạn hoặc không hợp lệ)."));
         }
@@ -138,7 +174,8 @@ public class PaymentController {
     public ResponseEntity<String> callbackSuccess(@RequestParam(required = false) String invoice) {
         return ResponseEntity.ok(renderInfoPage(
                 "Giao dịch đã được ghi nhận trên cổng SePay Sandbox!<br/>Vui lòng quay lại ứng dụng <b>EasySport</b> để xem chi tiết lịch đặt sân.",
-                "success"
+                "success",
+                invoice
         ));
     }
 
@@ -146,7 +183,8 @@ public class PaymentController {
     public ResponseEntity<String> callbackCancel(@RequestParam(required = false) String invoice) {
         return ResponseEntity.ok(renderInfoPage(
                 "Bạn đã hủy phiên thanh toán trên cổng SePay.<br/>Vui lòng quay lại ứng dụng <b>EasySport</b> nếu muốn thử lại.",
-                "warning"
+                "warning",
+                invoice
         ));
     }
 
@@ -154,11 +192,16 @@ public class PaymentController {
     public ResponseEntity<String> callbackError(@RequestParam(required = false) String invoice) {
         return ResponseEntity.ok(renderInfoPage(
                 "Có lỗi xảy ra trong quá trình thanh toán tại cổng SePay.<br/>Vui lòng quay lại ứng dụng <b>EasySport</b>.",
-                "error"
+                "error",
+                invoice
         ));
     }
 
     private String renderInfoPage(String message, String type) {
+        return renderInfoPage(message, type, null);
+    }
+
+    private String renderInfoPage(String message, String type, String invoice) {
         String color = switch (type) {
             case "success" -> "#1E8E3E";
             case "warning" -> "#B26A00";
@@ -169,6 +212,12 @@ public class PaymentController {
             case "warning" -> "Đã hủy thanh toán";
             default -> "Thanh toán thất bại";
         };
+        StringBuilder deepLink = new StringBuilder("easysport://payment-return?status=")
+                .append(URLEncoder.encode(type, StandardCharsets.UTF_8));
+        if (invoice != null && !invoice.isBlank()) {
+            deepLink.append("&invoice=").append(URLEncoder.encode(invoice.trim(), StandardCharsets.UTF_8));
+        }
+        String deepLinkUrl = deepLink.toString();
 
         return "<!DOCTYPE html>\n" +
                 "<html lang=\"vi\">\n" +
@@ -182,7 +231,7 @@ public class PaymentController {
                 "        .icon { font-size: 48px; color: " + color + "; margin-bottom: 12px; }\n" +
                 "        h2 { color: #1A2E46; margin: 0 0 12px; font-size: 22px; }\n" +
                 "        p { color: #748398; font-size: 14px; line-height: 1.6; margin: 0 0 24px; }\n" +
-                "        .btn { background: #3B6698; color: white; border: none; padding: 14px 28px; border-radius: 14px; font-weight: 600; text-decoration: none; display: inline-block; font-size: 15px; }\n" +
+                "        .btn { background: #3B6698; color: white; border: none; padding: 14px 28px; border-radius: 14px; font-weight: 600; text-decoration: none; display: inline-block; font-size: 15px; cursor: pointer; }\n" +
                 "    </style>\n" +
                 "</head>\n" +
                 "<body>\n" +
@@ -190,7 +239,7 @@ public class PaymentController {
                 "        <div class=\"icon\">●</div>\n" +
                 "        <h2>" + title + "</h2>\n" +
                 "        <p>" + message + "</p>\n" +
-                "        <a href=\"#\" onclick=\"window.close();\" class=\"btn\">Quay lại ứng dụng EasySport</a>\n" +
+                "        <a href=\"" + deepLinkUrl + "\" class=\"btn\">Quay lại ứng dụng EasySport</a>\n" +
                 "    </div>\n" +
                 "</body>\n" +
                 "</html>";

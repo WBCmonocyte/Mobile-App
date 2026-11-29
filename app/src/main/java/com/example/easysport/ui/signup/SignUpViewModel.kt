@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.easysport.data.model.User
 import com.example.easysport.data.repository.AuthRepository
 import com.example.easysport.data.repository.AuthResult
+import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.data.repository.NetworkAuthRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -84,16 +85,16 @@ class SignUpViewModel(
     fun next() = _state.update { s ->
         val f = s.form
         val errors = SignUpErrors(
-            fullName = if (f.fullName.isBlank()) "Vui lòng nhập họ tên." else null,
+            fullName = if (f.fullName.isBlank()) LanguageStore.tr("Vui lòng nhập họ tên.", "Please enter your full name.") else null,
             dob = when {
-                f.dob == null -> "Vui lòng chọn ngày sinh."
-                f.dob.isAfter(LocalDate.now()) -> "Ngày sinh không hợp lệ."
+                f.dob == null -> LanguageStore.tr("Vui lòng chọn ngày sinh.", "Please select your date of birth.")
+                f.dob.isAfter(LocalDate.now()) -> LanguageStore.tr("Ngày sinh không hợp lệ.", "Invalid date of birth.")
                 else -> null
             },
             phone = if (!PHONE_RE.matches(f.phone.filterNot { it == ' ' }))
-                "Số điện thoại không hợp lệ." else null,
-            email = if (!EMAIL_RE.matches(f.email.trim())) "Email không hợp lệ." else null,
-            address = if (f.address.isBlank()) "Vui lòng nhập địa chỉ." else null,
+                LanguageStore.tr("Số điện thoại không hợp lệ.", "Invalid phone number.") else null,
+            email = if (!EMAIL_RE.matches(f.email.trim())) LanguageStore.tr("Email không hợp lệ.", "Invalid email.") else null,
+            address = if (f.address.isBlank()) LanguageStore.tr("Vui lòng nhập địa chỉ.", "Please enter your address.") else null,
         )
         if (errors.hasDetailsErrors) s.copy(errors = errors) else s.copy(step = 2, errors = SignUpErrors())
     }
@@ -115,8 +116,12 @@ class SignUpViewModel(
         val f = current.form
         val errors = SignUpErrors(
             password = if (f.password.length !in 8..128 || f.password.none { it in '0'..'9' })
-                "Mật khẩu cần từ 8 đến 128 ký tự và có ít nhất một chữ số." else null,
-            confirmPassword = if (f.confirmPassword != f.password) "Mật khẩu xác nhận không khớp." else null,
+                LanguageStore.tr(
+                    "Mật khẩu cần từ 8 đến 128 ký tự và có ít nhất một chữ số.",
+                    "Password must be 8–128 characters and include at least one digit."
+                ) else null,
+            confirmPassword = if (f.confirmPassword != f.password)
+                LanguageStore.tr("Mật khẩu xác nhận không khớp.", "Passwords do not match.") else null,
         )
         if (errors.hasPasswordErrors) {
             _state.update { it.copy(errors = errors, submitError = null) }
@@ -124,7 +129,7 @@ class SignUpViewModel(
         }
 
         val dob = f.dob ?: run {
-            _state.update { it.copy(submitError = "Vui lòng chọn ngày sinh.") }
+            _state.update { it.copy(submitError = LanguageStore.tr("Vui lòng chọn ngày sinh.", "Please select your date of birth.")) }
             return
         }
 

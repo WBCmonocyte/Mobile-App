@@ -38,6 +38,7 @@ import com.example.easysport.data.repository.SampleData
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -83,11 +84,11 @@ fun MyRecurringPackagesScreen(
                 .navigationBarsPadding()
         ) {
             EsTopBar(
-                title = "Lịch cố định của tôi",
+                title = tr("Lịch cố định của tôi", "My recurring packages"),
                 onBack = onBack,
                 trailing = {
                     IconButton(onClick = { reload() }, enabled = !isLoading) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Làm mới", tint = EsColors.Primary)
+                        Icon(Icons.Rounded.Refresh, contentDescription = tr("Làm mới", "Refresh"), tint = EsColors.Primary)
                     }
                 }
             )

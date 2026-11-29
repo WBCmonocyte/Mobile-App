@@ -1,5 +1,6 @@
 package com.example.easysport.ui.login
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +34,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +64,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.easysport.ui.common.LanguageTogglePill
+import com.example.easysport.ui.common.tr
 
 // ---------- Màu sắc ----------
 internal val Background = Color(0xFFF5F9FF)
@@ -99,7 +105,14 @@ fun LoginScreen(
             .padding(horizontal = 28.dp),
     ) {
         Spacer(Modifier.height(16.dp))
-        BrandHeader()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            BrandHeader()
+            LanguageTogglePill()
+        }
 
         Spacer(Modifier.height(8.dp))
         FieldIllustration(
@@ -110,7 +123,7 @@ fun LoginScreen(
 
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Chào mừng trở lại!",
+            text = tr("Chào mừng trở lại!", "Welcome back!"),
             color = TitleColor,
             fontSize = 30.sp,
             fontWeight = FontWeight.Bold,
@@ -118,14 +131,17 @@ fun LoginScreen(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Đăng nhập để đặt sân nhanh chóng và sẵn sàng cho trận đấu tiếp theo.",
+            text = tr(
+                "Đăng nhập để đặt sân nhanh chóng và sẵn sàng cho trận đấu tiếp theo.",
+                "Sign in to book courts quickly and get ready for your next match."
+            ),
             color = BodyColor,
             fontSize = 16.sp,
             lineHeight = 24.sp,
         )
 
         Spacer(Modifier.height(32.dp))
-        FieldLabel("Địa chỉ Email")
+        FieldLabel(tr("Địa chỉ Email", "Email address"))
         Spacer(Modifier.height(8.dp))
         AuthTextField(
             value = email,
@@ -136,12 +152,12 @@ fun LoginScreen(
         )
 
         Spacer(Modifier.height(20.dp))
-        FieldLabel("Mật khẩu")
+        FieldLabel(tr("Mật khẩu", "Password"))
         Spacer(Modifier.height(8.dp))
         AuthTextField(
             value = password,
             onValueChange = { password = it; onInputChange() },
-            placeholder = "Nhập mật khẩu của bạn",
+            placeholder = tr("Nhập mật khẩu của bạn", "Enter your password"),
             leadingIcon = Icons.Outlined.Lock,
             keyboardType = KeyboardType.Password,
             visualTransformation = if (passwordVisible) {
@@ -153,7 +169,11 @@ fun LoginScreen(
                 Icon(
                     imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff
                     else Icons.Outlined.Visibility,
-                    contentDescription = if (passwordVisible) "Ẩn mật khẩu" else "Hiện mật khẩu",
+                    contentDescription = if (passwordVisible) {
+                        tr("Ẩn mật khẩu", "Hide password")
+                    } else {
+                        tr("Hiện mật khẩu", "Show password")
+                    },
                     tint = IconTint,
                     modifier = Modifier
                         .size(24.dp)
@@ -164,7 +184,7 @@ fun LoginScreen(
 
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "Quên mật khẩu?",
+            text = tr("Quên mật khẩu?", "Forgot password?"),
             color = Primary,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
@@ -205,7 +225,7 @@ fun LoginScreen(
                     strokeWidth = 2.dp,
                 )
             } else {
-                Text(text = "Đăng nhập", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = tr("Đăng nhập", "Sign in"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.size(8.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -215,15 +235,61 @@ fun LoginScreen(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "Đăng nhập nhanh (Test chức năng)",
+            color = BodyColor,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                Triple("Khách hàng", "nguyenvana@gmail.com", Color(0xFF0EA5E9)),
+                Triple("Nhân viên", "staff@easysport.vn", Color(0xFF10B981)),
+                Triple("Chủ sân", "owner@easysport.vn", Primary),
+            ).forEach { (label, demoEmail, accent) ->
+                OutlinedButton(
+                    onClick = {
+                        email = demoEmail
+                        password = "123456"
+                        onInputChange()
+                        onSignIn(demoEmail, "123456")
+                    },
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = accent.copy(alpha = 0.08f),
+                        contentColor = accent,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = "Chưa có tài khoản? ", color = BodyColor, fontSize = 14.sp)
+            Text(text = tr("Chưa có tài khoản? ", "Don't have an account? "), color = BodyColor, fontSize = 14.sp)
             Text(
-                text = "Đăng ký ngay",
+                text = tr("Đăng ký ngay", "Sign up"),
                 color = Primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
