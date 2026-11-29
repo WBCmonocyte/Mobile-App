@@ -24,9 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.LocalDrink
 import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
@@ -90,6 +94,7 @@ import com.example.easysport.ui.common.ProAvatar
 import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProHeroBrush
+import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
@@ -112,11 +117,12 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
 private enum class StaffTab(val label: String, val labelEn: String, val title: String, val titleEn: String, val icon: ImageVector) {
-    PITCHES("Sân bóng", "Pitches", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
+    HOME("Trang chủ", "Home", "Trang chủ Nhân viên", "Staff Dashboard", Icons.Rounded.Home),
+    PITCHES("Sơ đồ sân", "Courts", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
     BOOKINGS("Đơn đặt", "Bookings", "Đơn đặt sân", "Bookings", Icons.AutoMirrored.Outlined.ReceiptLong),
-    POS("Quầy POS", "POS", "Quầy dịch vụ", "POS Counter", Icons.Outlined.LocalDrink),
-    TOURNAMENTS("Giải đấu", "Events", "Giải đấu", "Tournaments", Icons.Rounded.EmojiEvents),
-    SHIFT("Ca & Két", "Shifts", "Ca trực & Két", "Shifts & Cashbox", Icons.Outlined.CalendarMonth),
+    POS("Quầy POS", "POS", "Quầy dịch vụ POS", "POS Counter", Icons.Outlined.LocalDrink),
+    TOURNAMENTS("Giải đấu", "Events", "Giải đấu tại quầy", "Tournaments", Icons.Rounded.EmojiEvents),
+    SHIFT("Ca & Két", "Shifts", "Ca trực & Bàn giao két", "Shifts & Cashbox", Icons.Outlined.CalendarMonth),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,7 +135,7 @@ fun StaffDashboardScreen(
     val currentUser by UserStore.currentUser.collectAsState()
     val courts by CourtStore.courts.collectAsState()
 
-    var currentTab by remember { mutableStateOf(StaffTab.PITCHES) }
+    var currentTab by remember { mutableStateOf(StaffTab.HOME) }
     var bookings by remember { mutableStateOf<List<StaffBookingItem>>(emptyList()) }
     var myShifts by remember { mutableStateOf<List<StaffShiftItem>>(emptyList()) }
     var myReports by remember { mutableStateOf<List<ShiftReportItem>>(emptyList()) }
@@ -194,7 +200,13 @@ fun StaffDashboardScreen(
 
     LaunchedEffect(Unit) { refreshAll() }
 
-    BackHandler { showLogoutConfirm = true }
+    BackHandler {
+        if (currentTab != StaffTab.HOME) {
+            currentTab = StaffTab.HOME
+        } else {
+            showLogoutConfirm = true
+        }
+    }
 
     val waitingCount = remember(bookings) {
         bookings.count { it.status in listOf("PAID", "DEPOSIT_PAID", "PENDING") }
@@ -204,13 +216,17 @@ fun StaffDashboardScreen(
         containerColor = ProColors.Canvas,
         topBar = {
             val staffName = currentUser?.name?.takeIf { it.isNotBlank() } ?: tr("Nhân viên", "Staff")
+            val roleLabel = tr("Nhân viên", "Staff")
             ProTopBar(
-                title = staffName,
-                subtitle = tr("Nhân viên", "Staff"),
+                title = if (currentTab == StaffTab.HOME) staffName else tr(currentTab.title, currentTab.titleEn),
+                subtitle = if (currentTab == StaffTab.HOME) (assignedCourt?.name ?: roleLabel) else "$staffName · $roleLabel",
                 roleBadge = tr("NHÂN VIÊN", "STAFF"),
                 isRefreshing = isRefreshing,
                 onRefresh = { refreshAll() },
                 onLogout = { showLogoutConfirm = true },
+                onBack = if (currentTab != StaffTab.HOME) {
+                    { currentTab = StaffTab.HOME }
+                } else null,
                 onProfileClick = { showProfileDialog = true },
             )
         },
@@ -233,11 +249,32 @@ fun StaffDashboardScreen(
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
-                    EsMotion.directionalSlide<StaffTab>(forward = targetState.ordinal >= initialState.ordinal)
+                    when {
+                        initialState == StaffTab.HOME && targetState != StaffTab.HOME ->
+                            EsMotion.directionalSlide<StaffTab>(forward = true)
+                        initialState != StaffTab.HOME && targetState == StaffTab.HOME ->
+                            EsMotion.directionalSlide<StaffTab>(forward = false)
+                        else ->
+                            EsMotion.crossFadeTransform()
+                    }
                 },
                 label = "staffTabTransition"
             ) { tab ->
                 when (tab) {
+                StaffTab.HOME -> StaffHomeHub(
+                    bookings = bookings,
+                    currentShift = currentShiftForContext,
+                    assignedCourt = assignedCourt,
+                    shiftSummary = shiftSummary,
+                    tournamentCount = staffTournaments.size,
+                    waitingCount = waitingCount,
+                    onNavigate = { currentTab = it },
+                    onQuickWalkIn = {
+                        walkInPreselectedCourt = assignedCourt
+                        walkInPreselectedField = null
+                        showWalkInSheet = true
+                    },
+                )
                 StaffTab.PITCHES -> StaffPitchesTab(
                     courts = courts,
                     bookings = bookings,
@@ -706,66 +743,433 @@ fun StaffDashboardScreen(
     }
 }
 
+private data class StaffMenuOption(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val iconColor: Color,
+    val iconBg: Color,
+    val badgeCount: Int = 0,
+    val badgeColor: Color = ProColors.Rose,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun StaffHomeHub(
+    bookings: List<StaffBookingItem>,
+    currentShift: StaffShiftItem?,
+    assignedCourt: Court?,
+    shiftSummary: StaffShiftSummary?,
+    tournamentCount: Int,
+    waitingCount: Int,
+    onNavigate: (StaffTab) -> Unit,
+    onQuickWalkIn: () -> Unit,
+) {
+    val activePlayingCount = remember(bookings) { bookings.count { it.status == "CHECKED_IN" } }
+    val cashCollected = shiftSummary?.totalCash ?: 0
+    val qrCollected = shiftSummary?.totalQr ?: 0
+    val totalCollected = (cashCollected + qrCollected).coerceAtLeast(0)
+    val shiftStatusText = when (currentShift?.status) {
+        "ACTIVE" -> tr("Đang trong ca trực", "On active shift")
+        "UPCOMING" -> tr("Sắp vào ca", "Upcoming shift")
+        "COMPLETED" -> tr("Đã kết thúc ca", "Shift completed")
+        else -> tr("Sẵn sàng vận hành", "Ready to operate")
+    }
+    val shiftDotColor = when (currentShift?.status) {
+        "ACTIVE" -> Color(0xFF34D399)
+        "UPCOMING" -> Color(0xFFFBBF24)
+        else -> Color(0xFF93C5FD)
+    }
+
+    val menuOptions = listOf(
+        StaffMenuOption(
+            title = tr("Sơ đồ sân", "Court Map"),
+            subtitle = tr("$activePlayingCount sân đang đá · Check-in/out", "$activePlayingCount live · Check-in/out"),
+            icon = Icons.Outlined.SportsSoccer,
+            iconColor = ProColors.Emerald,
+            iconBg = ProColors.EmeraldBg,
+            badgeCount = activePlayingCount,
+            badgeColor = ProColors.Emerald,
+            onClick = { onNavigate(StaffTab.PITCHES) },
+        ),
+        StaffMenuOption(
+            title = tr("Đơn đặt sân", "Bookings"),
+            subtitle = tr("$waitingCount đơn chờ khách đến sân", "$waitingCount awaiting check-in"),
+            icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+            iconColor = ProColors.Primary,
+            iconBg = ProColors.PrimarySoft,
+            badgeCount = waitingCount,
+            badgeColor = ProColors.Rose,
+            onClick = { onNavigate(StaffTab.BOOKINGS) },
+        ),
+        StaffMenuOption(
+            title = tr("Quầy POS & Bán lẻ", "POS Counter"),
+            subtitle = tr("Nước uống, dụng cụ, VietQR", "Drinks, gear & VietQR"),
+            icon = Icons.Outlined.LocalDrink,
+            iconColor = Color(0xFF4F46E5),
+            iconBg = Color(0xFFEEF2FF),
+            onClick = { onNavigate(StaffTab.POS) },
+        ),
+        StaffMenuOption(
+            title = tr("Giải đấu tại quầy", "Tournaments"),
+            subtitle = tr("$tournamentCount giải · Ghi danh & thu lệ phí", "$tournamentCount events · Roster & fees"),
+            icon = Icons.Rounded.EmojiEvents,
+            iconColor = Color(0xFFD97706),
+            iconBg = Color(0xFFFEF3C7),
+            badgeCount = tournamentCount,
+            badgeColor = ProColors.Amber,
+            onClick = { onNavigate(StaffTab.TOURNAMENTS) },
+        ),
+        StaffMenuOption(
+            title = tr("Ca trực & Két tiền", "Shifts & Cashbox"),
+            subtitle = tr("Chấm công, bàn giao tiền ca", "Clock-in/out & cash handover"),
+            icon = Icons.Rounded.AccountBalanceWallet,
+            iconColor = ProColors.Sky,
+            iconBg = ProColors.SkyBg,
+            onClick = { onNavigate(StaffTab.SHIFT) },
+        ),
+        StaffMenuOption(
+            title = tr("Khách vãng lai", "Walk-in Booking"),
+            subtitle = tr("Nhận khách & mở sân trực tiếp", "Create instant counter booking"),
+            icon = Icons.Rounded.Bolt,
+            iconColor = Color(0xFF0D9488),
+            iconBg = Color(0xFFCCFBF1),
+            onClick = onQuickWalkIn,
+        ),
+    )
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // Hero Card giống Chủ sân
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(ProHeroBrush)
+                    .clickable { onNavigate(StaffTab.SHIFT) }
+                    .padding(18.dp),
+            ) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = assignedCourt?.name ?: tr("Cơ sở đang trực", "Assigned Venue"),
+                            fontSize = 13.sp,
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        ProStatusDotPill(
+                            text = shiftStatusText,
+                            dotColor = shiftDotColor,
+                            textColor = Color.White,
+                            bgColor = Color.White.copy(alpha = 0.18f),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "${totalCollected.vnd()} đ",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = tr("Tổng thu trong ca hiện tại", "Current shift total collected"),
+                        fontSize = 11.5.sp,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = tr("Tiền mặt: ${cashCollected.vnd()} đ", "Cash: ${cashCollected.vnd()} đ"),
+                            fontSize = 11.5.sp,
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                        Text(
+                            text = "VietQR: ${qrCollected.vnd()} đ",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF6EE7B7),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2 KPI Cards
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProKpiCard(
+                    icon = Icons.Outlined.SportsSoccer,
+                    iconTint = ProColors.Emerald,
+                    iconBg = ProColors.EmeraldBg,
+                    value = tr("$activePlayingCount sân", "$activePlayingCount live"),
+                    label = tr("Đang thi đấu", "Playing Now"),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onNavigate(StaffTab.PITCHES) },
+                )
+                ProKpiCard(
+                    icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                    iconTint = ProColors.Amber,
+                    iconBg = ProColors.AmberBg,
+                    value = tr("$waitingCount đơn", "$waitingCount pending"),
+                    label = tr("Chờ Check-in", "Awaiting Check-in"),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onNavigate(StaffTab.BOOKINGS) },
+                )
+            }
+        }
+
+        // Actionable Alerts
+        if (waitingCount > 0) {
+            item {
+                ProCard(
+                    accentBorderColor = ProColors.Amber.copy(alpha = 0.45f),
+                    containerColor = ProColors.AmberBg,
+                    onClick = { onNavigate(StaffTab.BOOKINGS) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(ProColors.Amber.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = ProColors.Amber, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = tr("Có $waitingCount đơn đặt sân chờ check-in", "$waitingCount bookings awaiting check-in"),
+                                fontWeight = FontWeight.Bold,
+                                color = ProColors.Ink,
+                                fontSize = 14.sp,
+                            )
+                            Text(
+                                text = tr("Bấm để tiếp nhận khách & mở sân ngay", "Tap to welcome players & open court"),
+                                color = ProColors.Amber,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = ProColors.Amber)
+                    }
+                }
+            }
+        }
+
+        if (currentShift?.status == "UPCOMING") {
+            item {
+                ProCard(
+                    accentBorderColor = ProColors.Sky.copy(alpha = 0.45f),
+                    containerColor = ProColors.SkyBg,
+                    onClick = { onNavigate(StaffTab.SHIFT) },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(ProColors.Sky.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = ProColors.Sky, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = tr("Ca trực hôm nay chưa chấm công vào ca", "Today's shift not clocked in yet"),
+                                fontWeight = FontWeight.Bold,
+                                color = ProColors.Ink,
+                                fontSize = 14.sp,
+                            )
+                            Text(
+                                text = tr("${currentShift.shiftSlot} · Bấm để chấm công bắt đầu ca", "${currentShift.shiftSlot} · Tap to clock in"),
+                                color = ProColors.Sky,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = ProColors.Sky)
+                    }
+                }
+            }
+        }
+
+        item {
+            ProSectionHeader(tr("Nghiệp vụ tại quầy", "Counter Operations"))
+        }
+
+        val rows = menuOptions.chunked(2)
+        items(rows) { rowItems ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rowItems.forEach { opt ->
+                    StaffHubTile(
+                        option = opt,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StaffHubTile(
+    option: StaffMenuOption,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, ProColors.Border),
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = option.onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(option.iconBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = option.icon,
+                        contentDescription = null,
+                        tint = option.iconColor,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                if (option.badgeCount > 0) {
+                    Surface(
+                        color = option.badgeColor,
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = option.badgeCount.toString(),
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = option.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = ProColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = option.subtitle,
+                    fontSize = 11.5.sp,
+                    color = ProColors.SubInk,
+                    maxLines = 2,
+                    lineHeight = 15.sp,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun StaffBottomBar(
     selected: StaffTab,
     waitingCount: Int,
     onSelected: (StaffTab) -> Unit,
 ) {
+    val navTabs = listOf(
+        StaffTab.HOME,
+        StaffTab.PITCHES,
+        StaffTab.POS,
+        StaffTab.SHIFT,
+    )
     Surface(
         color = Color.White,
-        shadowElevation = 10.dp,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shadowElevation = 12.dp,
+        border = BorderStroke(0.5.dp, ProColors.Border),
     ) {
-        Column {
-            HorizontalDivider(color = ProColors.Border)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            ) {
-                StaffTab.entries.forEach { tab ->
-                    val active = tab == selected
-                    Column(
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            navTabs.forEach { tab ->
+                val active = tab == selected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelected(tab) }
+                        .padding(vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelected(tab) }
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) ProColors.PrimarySoft else Color.Transparent)
+                            .padding(horizontal = 18.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) ProColors.PrimarySoft else Color.Transparent)
-                                .padding(horizontal = 14.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (tab == StaffTab.BOOKINGS && waitingCount > 0) {
-                                BadgedBox(badge = { Badge(containerColor = ProColors.Rose) { Text(waitingCount.toString()) } }) {
-                                    Icon(
-                                        tab.icon, tab.label,
-                                        tint = if (active) ProColors.Primary else ProColors.Muted,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            } else {
+                        if (tab == StaffTab.PITCHES && waitingCount > 0) {
+                            BadgedBox(badge = { Badge(containerColor = ProColors.Rose) { Text(waitingCount.toString(), color = Color.White, fontSize = 10.sp) } }) {
                                 Icon(
-                                    tab.icon, tab.label,
+                                    tab.icon, tr(tab.label, tab.labelEn),
                                     tint = if (active) ProColors.Primary else ProColors.Muted,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(21.dp),
                                 )
                             }
+                        } else {
+                            Icon(
+                                tab.icon, tr(tab.label, tab.labelEn),
+                                tint = if (active) ProColors.Primary else ProColors.Muted,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = tr(tab.label, tab.labelEn),
-                            color = if (active) ProColors.Primary else ProColors.Muted,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                        )
                     }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = tr(tab.label, tab.labelEn),
+                        color = if (active) ProColors.Primary else ProColors.Muted,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

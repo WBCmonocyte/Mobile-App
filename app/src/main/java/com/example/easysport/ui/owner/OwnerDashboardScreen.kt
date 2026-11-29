@@ -1446,72 +1446,76 @@ private fun OwnerCompactBottomBar(
         Triple(OwnerScreen.REPORTS, tr("Két tiền", "Cashbox"), Icons.Rounded.AccountBalanceWallet),
     )
 
-    Surface(color = Color.White, shadowElevation = 10.dp) {
-        Column {
-            HorizontalDivider(color = ProColors.Border)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                navItems.forEach { (screen, label, icon) ->
-                    val active = currentScreen == screen
-                    val badgeNum = when (screen) {
-                        OwnerScreen.REPORTS -> pendingReportCount
-                        OwnerScreen.INVENTORY -> lowStockCount
-                        else -> 0
-                    }
-                    val badgeColor = if (screen == OwnerScreen.REPORTS) ProColors.Amber else ProColors.Rose
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shadowElevation = 12.dp,
+        border = BorderStroke(0.5.dp, ProColors.Border),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            navItems.forEach { (screen, label, icon) ->
+                val active = currentScreen == screen
+                val badgeNum = when (screen) {
+                    OwnerScreen.REPORTS -> pendingReportCount
+                    OwnerScreen.INVENTORY -> lowStockCount
+                    else -> 0
+                }
+                val badgeColor = if (screen == OwnerScreen.REPORTS) ProColors.Amber else ProColors.Rose
 
-                    Column(
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelect(screen) }
+                        .padding(vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onSelect(screen) }
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) ProColors.PrimarySoft else Color.Transparent)
+                            .padding(horizontal = 18.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) ProColors.PrimarySoft else Color.Transparent)
-                                .padding(horizontal = 16.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (badgeNum > 0) {
-                                BadgedBox(
-                                    badge = {
-                                        Badge(containerColor = badgeColor) {
-                                            Text(badgeNum.toString(), color = Color.White)
-                                        }
+                        if (badgeNum > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(containerColor = badgeColor) {
+                                        Text(badgeNum.toString(), color = Color.White, fontSize = 10.sp)
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = label,
-                                        tint = if (active) ProColors.Primary else ProColors.Muted,
-                                        modifier = Modifier.size(22.dp),
-                                    )
                                 }
-                            } else {
+                            ) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = label,
                                     tint = if (active) ProColors.Primary else ProColors.Muted,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(21.dp),
                                 )
                             }
+                        } else {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = if (active) ProColors.Primary else ProColors.Muted,
+                                modifier = Modifier.size(21.dp),
+                            )
                         }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = label,
-                            color = if (active) ProColors.Primary else ProColors.Muted,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                        )
                     }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = label,
+                        color = if (active) ProColors.Primary else ProColors.Muted,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

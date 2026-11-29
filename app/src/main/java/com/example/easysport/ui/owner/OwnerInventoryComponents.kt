@@ -1014,7 +1014,8 @@ internal fun InventoryItemFormDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1078,6 +1079,7 @@ internal fun InventoryItemFormDialog(
                             onValueChange = { name = it },
                             label = { Text("Tên mặt hàng *") },
                             placeholder = { Text("VD: Nước điện giải Revive Chanh Muối") },
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -1108,6 +1110,7 @@ internal fun InventoryItemFormDialog(
                                 value = unit,
                                 onValueChange = { unit = it },
                                 label = { Text("Đơn vị tính *") },
+                                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f),
