@@ -114,6 +114,7 @@ import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import com.example.easysport.ui.staff.BookingStatusBadge
 import com.example.easysport.ui.staff.EmptyStateCard
@@ -128,16 +129,16 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
-private enum class OwnerScreen(val title: String) {
-    HOME("Trang chủ Chủ Sân"),
-    ANALYTICS("Báo cáo & Thống kê"),
-    INVENTORY("Kho & Hàng hóa"),
-    SHIFTS("Phân ca nhân viên"),
-    REPORTS("Duyệt bàn giao két"),
-    MANAGE("Quản lý Sân & NV"),
-    BOOKINGS("Đơn đặt sân"),
-    SUPPLIERS("Nhà cung cấp"),
-    TOURNAMENTS("Quản lý Giải đấu"),
+private enum class OwnerScreen(val title: String, val titleEn: String) {
+    HOME("Trang chủ Chủ Sân", "Owner Dashboard"),
+    ANALYTICS("Báo cáo & Thống kê", "Analytics & Reports"),
+    INVENTORY("Kho & Hàng hóa", "Inventory & Stock"),
+    SHIFTS("Phân ca nhân viên", "Staff Shifts"),
+    REPORTS("Duyệt bàn giao két", "Cashbox Approvals"),
+    MANAGE("Quản lý Sân & NV", "Courts & Staff"),
+    BOOKINGS("Đơn đặt sân", "Bookings"),
+    SUPPLIERS("Nhà cung cấp", "Suppliers"),
+    TOURNAMENTS("Quản lý Giải đấu", "Tournaments"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -274,11 +275,12 @@ fun OwnerDashboardScreen(
     Scaffold(
         containerColor = ProColors.Canvas,
         topBar = {
-            val ownerName = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Chủ sân EasySport"
+            val ownerName = currentUser?.name?.takeIf { it.isNotBlank() } ?: tr("Chủ sân EasySport", "EasySport Owner")
+            val ownerRoleLabel = tr("Chủ sân", "Owner")
             ProTopBar(
-                title = if (currentScreen == OwnerScreen.HOME) ownerName else currentScreen.title,
-                subtitle = if (currentScreen == OwnerScreen.HOME) "Chủ sân" else "$ownerName · Chủ sân",
-                roleBadge = "CHỦ SÂN",
+                title = if (currentScreen == OwnerScreen.HOME) ownerName else tr(currentScreen.title, currentScreen.titleEn),
+                subtitle = if (currentScreen == OwnerScreen.HOME) ownerRoleLabel else "$ownerName · $ownerRoleLabel",
+                roleBadge = tr("CHỦ SÂN", "OWNER"),
                 isRefreshing = isRefreshing,
                 onRefresh = { refreshAll() },
                 onLogout = { showLogoutConfirm = true },
@@ -1171,16 +1173,16 @@ private fun OwnerHomeHub(
     val menuOptions = listOf(
         OwnerMenuOption(
             screen = OwnerScreen.ANALYTICS,
-            title = "Báo cáo Thống kê",
-            subtitle = "Doanh thu, lãi lỗ, đa chiều",
+            title = tr("Báo cáo Thống kê", "Analytics"),
+            subtitle = tr("Doanh thu, lãi lỗ, đa chiều", "Revenue, profit & charts"),
             icon = Icons.Rounded.BarChart,
             iconColor = Color(0xFF4F46E5),
             iconBg = Color(0xFFEEF2FF),
         ),
         OwnerMenuOption(
             screen = OwnerScreen.INVENTORY,
-            title = "Kho & Hàng hóa",
-            subtitle = "Tồn kho, nhập xuất, chuyển",
+            title = tr("Kho & Hàng hóa", "Inventory"),
+            subtitle = tr("Tồn kho, nhập xuất, chuyển", "Stock, restock & transfer"),
             icon = Icons.Rounded.Inventory2,
             iconColor = ProColors.Emerald,
             iconBg = ProColors.EmeraldBg,
@@ -1189,16 +1191,16 @@ private fun OwnerHomeHub(
         ),
         OwnerMenuOption(
             screen = OwnerScreen.SHIFTS,
-            title = "Phân ca Nhân viên",
-            subtitle = "Lịch trực tuần, gán ca",
+            title = tr("Phân ca Nhân viên", "Staff Shifts"),
+            subtitle = tr("Lịch trực tuần, gán ca", "Weekly roster & assign"),
             icon = Icons.Rounded.Group,
             iconColor = ProColors.Sky,
             iconBg = ProColors.SkyBg,
         ),
         OwnerMenuOption(
             screen = OwnerScreen.REPORTS,
-            title = "Bàn giao két",
-            subtitle = "Duyệt thu chi, chốt ca",
+            title = tr("Bàn giao két", "Cashbox"),
+            subtitle = tr("Duyệt thu chi, chốt ca", "Approve shift handovers"),
             icon = Icons.Rounded.AccountBalanceWallet,
             iconColor = ProColors.Amber,
             iconBg = ProColors.AmberBg,
@@ -1207,32 +1209,35 @@ private fun OwnerHomeHub(
         ),
         OwnerMenuOption(
             screen = OwnerScreen.MANAGE,
-            title = "Quản lý Sân & NV",
-            subtitle = "Chi nhánh, giá sân, nhân sự",
+            title = tr("Quản lý Sân & NV", "Courts & Staff"),
+            subtitle = tr("Chi nhánh, giá sân, nhân sự", "Branches, pricing & team"),
             icon = Icons.Rounded.Storefront,
             iconColor = Color(0xFF7C3AED),
             iconBg = Color(0xFFF3E8FF),
         ),
         OwnerMenuOption(
             screen = OwnerScreen.BOOKINGS,
-            title = "Đơn đặt sân",
-            subtitle = "${overview?.totalBookings ?: 0} đơn · ${overview?.activeBookings ?: 0} đang đá",
+            title = tr("Đơn đặt sân", "Bookings"),
+            subtitle = tr(
+                "${overview?.totalBookings ?: 0} đơn · ${overview?.activeBookings ?: 0} đang đá",
+                "${overview?.totalBookings ?: 0} orders · ${overview?.activeBookings ?: 0} playing"
+            ),
             icon = Icons.AutoMirrored.Rounded.EventNote,
             iconColor = ProColors.Primary,
             iconBg = ProColors.PrimarySoft,
         ),
         OwnerMenuOption(
             screen = OwnerScreen.SUPPLIERS,
-            title = "Nhà cung cấp",
-            subtitle = "$supplierCount đối tác hàng hóa & vật tư",
+            title = tr("Nhà cung cấp", "Suppliers"),
+            subtitle = tr("$supplierCount đối tác hàng hóa & vật tư", "$supplierCount goods & gear partners"),
             icon = Icons.Rounded.LocalShipping,
             iconColor = Color(0xFF0D9488),
             iconBg = Color(0xFFCCFBF1),
         ),
         OwnerMenuOption(
             screen = OwnerScreen.TOURNAMENTS,
-            title = "Giải đấu",
-            subtitle = "$tournamentCount giải sắp / đang diễn ra",
+            title = tr("Giải đấu", "Tournaments"),
+            subtitle = tr("$tournamentCount giải sắp / đang diễn ra", "$tournamentCount upcoming / live"),
             icon = Icons.Rounded.EmojiEvents,
             iconColor = Color(0xFFD97706),
             iconBg = Color(0xFFFEF3C7),
@@ -1261,9 +1266,9 @@ private fun OwnerHomeHub(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Tổng doanh thu hệ thống", fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
+                        Text(tr("Tổng doanh thu hệ thống", "Total System Revenue"), fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
                         ProStatusDotPill(
-                            text = "Xem thống kê →",
+                            text = tr("Xem thống kê →", "Analytics →"),
                             dotColor = Color(0xFF34D399),
                             textColor = Color.White,
                             bgColor = Color.White.copy(alpha = 0.18f)
@@ -1303,14 +1308,14 @@ private fun OwnerHomeHub(
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Tiền mặt ($cashPct%): ${cashVal.toInt().vnd()} đ", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.9f))
+                        Text(tr("Tiền mặt ($cashPct%): ${cashVal.toInt().vnd()} đ", "Cash ($cashPct%): ${cashVal.toInt().vnd()} đ"), fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.9f))
                         Text("VietQR ($qrPct%): ${qrVal.toInt().vnd()} đ", fontSize = 11.5.sp, color = Color(0xFF6EE7B7), fontWeight = FontWeight.SemiBold)
                     }
                     val walletVal = overview?.walletRevenue ?: 0L
                     if (walletVal > 0L) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Thanh toán từ Ví EasySport: ${walletVal.toInt().vnd()} đ",
+                            tr("Thanh toán từ Ví EasySport: ${walletVal.toInt().vnd()} đ", "EasySport Wallet: ${walletVal.toInt().vnd()} đ"),
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.88f),
                             fontWeight = FontWeight.Medium
@@ -1327,8 +1332,8 @@ private fun OwnerHomeHub(
                     icon = Icons.Outlined.SportsSoccer,
                     iconTint = ProColors.Emerald,
                     iconBg = ProColors.EmeraldBg,
-                    value = "${overview?.activeBookings ?: 0} sân",
-                    label = "Đang hoạt động",
+                    value = tr("${overview?.activeBookings ?: 0} sân", "${overview?.activeBookings ?: 0} active"),
+                    label = tr("Đang hoạt động", "Live Courts"),
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigate(OwnerScreen.BOOKINGS) }
                 )
@@ -1336,8 +1341,8 @@ private fun OwnerHomeHub(
                     icon = Icons.Rounded.Storefront,
                     iconTint = ProColors.Sky,
                     iconBg = ProColors.SkyBg,
-                    value = "${overview?.totalCourts ?: 0} cụm",
-                    label = "Chi nhánh sân",
+                    value = tr("${overview?.totalCourts ?: 0} cụm", "${overview?.totalCourts ?: 0} venues"),
+                    label = tr("Chi nhánh sân", "Branches"),
                     modifier = Modifier.weight(1f),
                     onClick = { onNavigate(OwnerScreen.MANAGE) }
                 )
@@ -1403,7 +1408,7 @@ private fun OwnerHomeHub(
 
         // Grid Menu Chức năng (Phone-style Dashboard Grid)
         item {
-            ProSectionHeader("Danh mục chức năng")
+            ProSectionHeader(tr("Danh mục chức năng", "Management Modules"))
         }
 
         val rows = menuOptions.chunked(2)
@@ -1435,10 +1440,10 @@ private fun OwnerCompactBottomBar(
     onSelect: (OwnerScreen) -> Unit,
 ) {
     val navItems = listOf(
-        Triple(OwnerScreen.HOME, "Trang chủ", Icons.Rounded.Home),
-        Triple(OwnerScreen.ANALYTICS, "Thống kê", Icons.Rounded.BarChart),
-        Triple(OwnerScreen.INVENTORY, "Kho hàng", Icons.Rounded.Inventory2),
-        Triple(OwnerScreen.REPORTS, "Két tiền", Icons.Rounded.AccountBalanceWallet),
+        Triple(OwnerScreen.HOME, tr("Trang chủ", "Home"), Icons.Rounded.Home),
+        Triple(OwnerScreen.ANALYTICS, tr("Thống kê", "Analytics"), Icons.Rounded.BarChart),
+        Triple(OwnerScreen.INVENTORY, tr("Kho hàng", "Stock"), Icons.Rounded.Inventory2),
+        Triple(OwnerScreen.REPORTS, tr("Két tiền", "Cashbox"), Icons.Rounded.AccountBalanceWallet),
     )
 
     Surface(color = Color.White, shadowElevation = 10.dp) {

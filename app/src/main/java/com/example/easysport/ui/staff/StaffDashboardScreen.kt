@@ -75,7 +75,11 @@ import com.example.easysport.data.model.StaffShiftItem
 import com.example.easysport.data.model.StaffShiftSummary
 import com.example.easysport.data.remote.PaymentApiClient
 import com.example.easysport.data.remote.StaffOwnerApiClient
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.easysport.data.repository.CourtStore
+import com.example.easysport.data.repository.PaymentReturnBus
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
@@ -90,6 +94,7 @@ import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
+import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,12 +111,12 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
-private enum class StaffTab(val label: String, val title: String, val icon: ImageVector) {
-    PITCHES("Sân bóng", "Sơ đồ sân", Icons.Outlined.SportsSoccer),
-    BOOKINGS("Đơn đặt", "Đơn đặt sân", Icons.AutoMirrored.Outlined.ReceiptLong),
-    POS("Quầy POS", "Quầy dịch vụ", Icons.Outlined.LocalDrink),
-    TOURNAMENTS("Giải đấu", "Giải đấu", Icons.Rounded.EmojiEvents),
-    SHIFT("Ca & Két", "Ca trực & Két", Icons.Outlined.CalendarMonth),
+private enum class StaffTab(val label: String, val labelEn: String, val title: String, val titleEn: String, val icon: ImageVector) {
+    PITCHES("Sân bóng", "Pitches", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
+    BOOKINGS("Đơn đặt", "Bookings", "Đơn đặt sân", "Bookings", Icons.AutoMirrored.Outlined.ReceiptLong),
+    POS("Quầy POS", "POS", "Quầy dịch vụ", "POS Counter", Icons.Outlined.LocalDrink),
+    TOURNAMENTS("Giải đấu", "Events", "Giải đấu", "Tournaments", Icons.Rounded.EmojiEvents),
+    SHIFT("Ca & Két", "Shifts", "Ca trực & Két", "Shifts & Cashbox", Icons.Outlined.CalendarMonth),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -198,11 +203,11 @@ fun StaffDashboardScreen(
     Scaffold(
         containerColor = ProColors.Canvas,
         topBar = {
-            val staffName = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Nhân viên"
+            val staffName = currentUser?.name?.takeIf { it.isNotBlank() } ?: tr("Nhân viên", "Staff")
             ProTopBar(
                 title = staffName,
-                subtitle = "Nhân viên",
-                roleBadge = "NHÂN VIÊN",
+                subtitle = tr("Nhân viên", "Staff"),
+                roleBadge = tr("NHÂN VIÊN", "STAFF"),
                 isRefreshing = isRefreshing,
                 onRefresh = { refreshAll() },
                 onLogout = { showLogoutConfirm = true },
@@ -754,7 +759,7 @@ private fun StaffBottomBar(
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = tab.label,
+                            text = tr(tab.label, tab.labelEn),
                             color = if (active) ProColors.Primary else ProColors.Muted,
                             fontSize = 11.5.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
@@ -3218,18 +3223,24 @@ private fun VietQrPaymentDialog(
         }
     }
 
-    // 3. Tự động polling trạng thái thanh toán SePay mỗi 2.5 giây
-    LaunchedEffect(session?.paymentId) {
-        val pId = session?.paymentId ?: return@LaunchedEffect
-        while (!confirmedOnce && session?.isPaid != true && session?.isExpired != true) {
-            kotlinx.coroutines.delay(2500)
-            StaffOwnerApiClient.getStaffQrStatus(pId).onSuccess { updated ->
-                session = updated
-                if (updated.isPaid && !confirmedOnce) {
-                    confirmedOnce = true
-                    Toast.makeText(context, "SePay đã xác nhận nhận đủ ${amount.vnd()} đ!", Toast.LENGTH_SHORT).show()
-                    onConfirmReceived()
-                }
+    // 3. Tự động đồng bộ theo vòng đời ON_RESUME + Deep Link PaymentReturnBus giống luồng Khách hàng
+    val latestCheckStatus by rememberUpdatedState({ checkStatusNow(manual = false) })
+    val returnEvent by PaymentReturnBus.latestEvent.collectAsState()
+    LaunchedEffect(returnEvent?.seq) {
+        if (returnEvent != null && session != null && !confirmedOnce &&
+            session?.isPaid != true && session?.isExpired != true
+        ) {
+            latestCheckStatus()
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(session?.paymentId, lifecycleOwner) {
+        if (session?.paymentId == null) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (!confirmedOnce && session?.isPaid != true && session?.isExpired != true) {
+                latestCheckStatus()
+                kotlinx.coroutines.delay(2500)
             }
         }
     }
@@ -3246,8 +3257,8 @@ private fun VietQrPaymentDialog(
                 Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = EsColors.Primary)
                 Spacer(Modifier.width(8.dp))
                 Column {
-                    Text("Thanh Toán SePay (VietQR)", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = EsColors.Title)
-                    Text("Đồng bộ tự động qua Backend SePay", fontSize = 11.5.sp, color = EsColors.Body)
+                    Text(tr("Thanh Toán SePay (VietQR)", "SePay Payment (VietQR)"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = EsColors.Title)
+                    Text(tr("Đồng bộ tự động qua Backend SePay", "Auto-synced via SePay Backend"), fontSize = 11.5.sp, color = EsColors.Body)
                 }
             }
         },
@@ -3305,20 +3316,20 @@ private fun VietQrPaymentDialog(
                         ) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Số tiền cần thu:", fontSize = 12.5.sp, color = EsColors.Body)
+                                    Text(tr("Số tiền cần thu:", "Amount due:"), fontSize = 12.5.sp, color = EsColors.Body)
                                     Text("${amount.vnd()} đ", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = EsColors.Primary)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Mã hóa đơn SePay:", fontSize = 12.sp, color = EsColors.Body)
+                                    Text(tr("Mã hóa đơn SePay:", "SePay Invoice:"), fontSize = 12.sp, color = EsColors.Body)
                                     Text(s.orderInvoiceNumber, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EsColors.Title)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Trạng thái:", fontSize = 12.sp, color = EsColors.Body)
+                                    Text(tr("Trạng thái:", "Status:"), fontSize = 12.sp, color = EsColors.Body)
                                     Text(
                                         text = when {
-                                            s.isPaid -> "Đã thanh toán"
-                                            s.isExpired || remainingSeconds == 0 -> "Đã hết hạn"
-                                            else -> "Chờ khách quét QR ($countdownText)"
+                                            s.isPaid -> tr("Đã thanh toán", "Paid")
+                                            s.isExpired || remainingSeconds == 0 -> tr("Đã hết hạn", "Expired")
+                                            else -> tr("Chờ khách quét QR ($countdownText)", "Waiting for QR ($countdownText)")
                                         },
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -3341,7 +3352,7 @@ private fun VietQrPaymentDialog(
                             ) {
                                 Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Mở cổng SePay (VietQR)", fontWeight = FontWeight.Bold)
+                                Text(tr("Mở cổng SePay (VietQR)", "Open SePay (VietQR)"), fontWeight = FontWeight.Bold)
                             }
 
                             OutlinedButton(
@@ -3355,12 +3366,15 @@ private fun VietQrPaymentDialog(
                                 } else {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Kiểm tra trạng thái thanh toán", fontSize = 13.sp)
+                                    Text(tr("Kiểm tra trạng thái thanh toán", "Check payment status"), fontSize = 13.sp)
                                 }
                             }
 
                             Text(
-                                text = "Hệ thống tự động cập nhật ngay khi SePay / trang Demo xác nhận nhận tiền.",
+                                text = tr(
+                                    "Hệ thống tự động cập nhật ngay khi SePay / trang Demo xác nhận nhận tiền.",
+                                    "Automatically updates as soon as SePay confirms payment."
+                                ),
                                 fontSize = 11.5.sp,
                                 color = EsColors.Body,
                                 textAlign = TextAlign.Center
@@ -3382,12 +3396,12 @@ private fun VietQrPaymentDialog(
         confirmButton = {
             if (!isCreating && !confirmedOnce) {
                 TextButton(onClick = onConfirmReceived) {
-                    Text("Xác nhận thủ công", color = ProColors.Emerald, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Xác nhận thủ công", "Confirm manually"), color = ProColors.Emerald, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Đóng") }
+            TextButton(onClick = onDismiss) { Text(tr("Đóng", "Close")) }
         }
     )
 }

@@ -560,6 +560,47 @@ CREATE TABLE `staff_shifts` (
 
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `suppliers` (
+  `id` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `phone` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `category` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `notes` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `tournament_teams`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `tournament_teams` (
+  `id` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `tournament_id` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `team_name` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `captain_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `captain_phone` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `fee_paid` tinyint(1) NOT NULL DEFAULT '0',
+  `checked_in` tinyint(1) DEFAULT '0',
+  `note` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_tournament_teams_tournament` (`tournament_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `tournaments`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `tournaments` (
   `id` varchar(50) NOT NULL,
   `court_id` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL,
@@ -568,6 +609,12 @@ CREATE TABLE `tournaments` (
   `ends_at` datetime NOT NULL,
   `max_teams` int NOT NULL,
   `is_demo` tinyint(1) NOT NULL DEFAULT '0',
+  `entry_fee` int DEFAULT '0',
+  `prize_pool` varchar(200) DEFAULT NULL,
+  `contact_phone` varchar(40) DEFAULT NULL,
+  `description` varchar(600) DEFAULT NULL,
+  `sport_type` varchar(40) DEFAULT 'FOOTBALL',
+  `format_type` varchar(40) DEFAULT 'KNOCKOUT',
   PRIMARY KEY (`id`),
   KEY `idx_tournaments_start` (`starts_at`),
   KEY `fk_tournaments_court` (`court_id`),

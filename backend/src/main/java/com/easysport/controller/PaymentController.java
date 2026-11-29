@@ -124,7 +124,11 @@ public class PaymentController {
         if (SepayService.isStaffCounterPayment(payment)) {
             boolean ok = sepayService.confirmStaffMockPayment(payment);
             if (ok) {
-                return ResponseEntity.ok(renderInfoPage("Thanh toán thành công!<br/>Vui lòng quay lại màn hình Thu ngân <b>EasySport</b> để hoàn tất.", "success"));
+                return ResponseEntity.ok(renderInfoPage(
+                        "Thanh toán thành công!<br/>Vui lòng quay lại màn hình Thu ngân <b>EasySport</b> để hoàn tất.",
+                        "success",
+                        payment.getOrderInvoiceNumber()
+                ));
             } else {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(renderErrorPage("Không thể xác nhận thanh toán (phiên đã hết hạn hoặc không hợp lệ)."));
             }
