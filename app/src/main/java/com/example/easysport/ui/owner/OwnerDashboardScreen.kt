@@ -113,6 +113,7 @@ import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
+import com.example.easysport.ui.common.ProWeekDayStrip
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
@@ -2048,6 +2049,34 @@ private fun OwnerShiftsTab(
                                     selectedLabelColor = Color.White,
                                 ),
                             )
+                        }
+                        val weekMonday = remember(schedule.weekStart) {
+                            runCatching { LocalDate.parse(schedule.weekStart, dateFmt) }
+                                .getOrElse { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+                        }
+                        ProCard {
+                            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                                ProWeekDayStrip(
+                                    weekMonday = weekMonday,
+                                    selectedDateStr = selectedDate,
+                                    todayStr = todayStr,
+                                    dotColorForDate = { dStr ->
+                                        val dayObj = schedule.days.firstOrNull { it.date == dStr }
+                                        val missing = dayObj?.slots?.sumOf { (it.minStaff - it.shifts.size).coerceAtLeast(0) } ?: 0
+                                        val assigned = dayObj?.slots?.sumOf { it.shifts.size } ?: 0
+                                        when {
+                                            dayObj == null -> Color.Transparent
+                                            missing > 0 -> ProColors.Amber
+                                            assigned > 0 -> ProColors.Emerald
+                                            else -> Color.Transparent
+                                        }
+                                    },
+                                    onSelectDate = { dStr ->
+                                        pendingPickedDate = dStr
+                                        selectedDate = dStr
+                                    },
+                                )
+                            }
                         }
                         val selectedDay = schedule.days.firstOrNull { it.date == selectedDate } ?: schedule.days.first()
                         DayScheduleCard(

@@ -98,6 +98,7 @@ import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
+import com.example.easysport.ui.common.ProWeekDayStrip
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
@@ -2902,6 +2903,23 @@ private fun StaffShiftCalendarCard(
                     }
                 }
             }
+
+            // Dải lịch 7 ngày (T2..CN) dạng ô bo góc chọn trực tiếp
+            ProWeekDayStrip(
+                weekMonday = currentMonday,
+                selectedDateStr = selectedDate,
+                todayStr = todayStr,
+                dotColorForDate = { dStr ->
+                    val dayShifts = shifts.filter { it.shiftDate == dStr }
+                    when {
+                        dayShifts.any { it.status == "ACTIVE" } -> ProColors.Emerald
+                        dayShifts.any { it.status == "UPCOMING" } -> ProColors.Primary
+                        dayShifts.isNotEmpty() -> ProColors.Muted
+                        else -> Color.Transparent
+                    }
+                },
+                onSelectDate = { dStr -> onSelectDate(dStr) },
+            )
 
             // Các chip lọc nhanh
             Row(
