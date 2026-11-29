@@ -21,14 +21,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.easysport.data.repository.AppLanguage
+import com.example.easysport.data.repository.LanguageStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -184,6 +194,9 @@ fun ProTopBar(
     onBack: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val currentLang = LocalAppLanguage.current
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -193,125 +206,165 @@ fun ProTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f),
-            ) {
-                if (onBack != null) {
-                    Surface(
-                        color = EsColors.Surface,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onBack),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Quay lại",
-                                tint = EsColors.Title,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+            if (onBack != null) {
+                Surface(
+                    color = EsColors.Surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ProColors.Border.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onBack),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = tr("Quay lại", "Back"),
+                            tint = EsColors.Title,
+                            modifier = Modifier.size(19.dp),
+                        )
                     }
-                } else {
-                    EsLogoMark(markSize = 40.dp)
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = EsColors.Title,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        text = subtitle,
-                        color = EsColors.Body,
-                        fontSize = 12.5.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            } else {
+                EsLogoMark(markSize = 38.dp)
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = EsColors.Title,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    color = EsColors.Body,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LanguageTogglePill(compact = true)
                 if (onProfileClick != null) {
                     Surface(
                         color = ProColors.PrimarySoft,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.18f)),
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(36.dp)
+                            .clip(CircleShape)
                             .clickable(onClick = onProfileClick),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Person,
-                                contentDescription = "Tài khoản cá nhân",
+                                contentDescription = tr("Tài khoản cá nhân", "Profile"),
                                 tint = ProColors.Primary,
                                 modifier = Modifier.size(19.dp),
                             )
                         }
                     }
                 }
-                Surface(
-                    color = EsColors.Surface,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = !isRefreshing, onClick = onRefresh),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (isRefreshing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = EsColors.Primary,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Làm mới",
-                                tint = EsColors.Title,
-                                modifier = Modifier.size(19.dp),
-                            )
+                Box {
+                    Surface(
+                        color = EsColors.Surface,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, ProColors.Border.copy(alpha = 0.8f)),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { menuExpanded = true },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = EsColors.Primary,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.MoreVert,
+                                    contentDescription = tr("Tùy chọn", "More options"),
+                                    tint = EsColors.Title,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                         }
                     }
-                }
-                Surface(
-                    color = ProColors.RoseBg,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onLogout),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = "Đăng xuất",
-                            tint = EsColors.Danger,
-                            modifier = Modifier.size(18.dp),
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = Color.White,
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = tr("Làm mới dữ liệu", "Refresh data"),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ProColors.Ink,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                            },
+                            enabled = !isRefreshing,
+                            onClick = {
+                                menuExpanded = false
+                                onRefresh()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (currentLang == AppLanguage.VI) "Ngôn ngữ: Tiếng Việt → EN" else "Language: English → VI",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ProColors.Ink,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Language, contentDescription = null, tint = ProColors.Sky, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                LanguageStore.toggle()
+                            },
+                        )
+                        HorizontalDivider(color = ProColors.Border.copy(alpha = 0.7f))
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = tr("Đăng xuất", "Log out"),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = EsColors.Danger,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = EsColors.Danger, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onLogout()
+                            },
                         )
                     }
                 }
             }
         }
-        HorizontalDivider(color = EsColors.Border)
+        HorizontalDivider(color = EsColors.Border.copy(alpha = 0.75f))
     }
 }
 

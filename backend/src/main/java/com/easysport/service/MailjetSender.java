@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -25,11 +26,11 @@ public class MailjetSender implements EmailVerificationSender {
     private final String secret;
     private final String sender;
 
-    public MailjetSender(ObjectMapper json,
+    public MailjetSender(@Autowired(required = false) ObjectMapper json,
                          @Value("${MAILJET_API_KEY:}") String apiKey,
                          @Value("${MAILJET_SECRET_KEY:}") String secret,
                          @Value("${MAILJET_SENDER_EMAIL:}") String sender) {
-        this.json = json;
+        this.json = json != null ? json : new ObjectMapper();
         this.apiKey = apiKey;
         this.secret = secret;
         this.sender = sender;

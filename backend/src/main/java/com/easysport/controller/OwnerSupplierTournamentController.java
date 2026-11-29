@@ -16,6 +16,8 @@ import com.easysport.repository.TournamentRepository;
 import com.easysport.repository.TournamentTeamRepository;
 import com.easysport.service.AuthService;
 import com.easysport.service.BookingRules;
+import com.easysport.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +47,9 @@ public class OwnerSupplierTournamentController {
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
     private final Clock clock;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     public OwnerSupplierTournamentController(
             AuthService authService,
@@ -510,6 +515,9 @@ public class OwnerSupplierTournamentController {
         t.setSportType(strOrDefault(body.get("sportType"), "FOOTBALL"));
         t.setFormatType(strOrDefault(body.get("formatType"), "KNOCKOUT"));
         tournamentRepository.save(t);
+        if (notificationService != null) {
+            notificationService.notifyTournamentForAllUsers(t);
+        }
 
         return ResponseEntity.ok(ApiResponse.success("Đã tạo giải đấu mới thành công", toTournamentMap(t, LocalDateTime.now(clock))));
     }
