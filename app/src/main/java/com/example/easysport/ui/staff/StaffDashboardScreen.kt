@@ -122,7 +122,7 @@ private enum class StaffTab(val label: String, val labelEn: String, val title: S
     PITCHES("Sơ đồ sân", "Courts", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
     BOOKINGS("Đơn đặt", "Bookings", "Đơn đặt sân", "Bookings", Icons.AutoMirrored.Outlined.ReceiptLong),
     POS("Quầy POS", "POS", "Quầy dịch vụ POS", "POS Counter", Icons.Outlined.LocalDrink),
-    TOURNAMENTS("Giải đấu", "Events", "Giải đấu tại quầy", "Tournaments", Icons.Rounded.EmojiEvents),
+    TOURNAMENTS("Giải đấu", "Tournaments", "Giải đấu", "Tournaments", Icons.Rounded.EmojiEvents),
     SHIFT("Ca & Két", "Shifts", "Ca trực & Bàn giao két", "Shifts & Cashbox", Icons.Outlined.CalendarMonth),
 }
 
@@ -784,7 +784,7 @@ private fun StaffHomeHub(
     val menuOptions = listOf(
         StaffMenuOption(
             title = tr("Sơ đồ sân", "Court Map"),
-            subtitle = tr("$activePlayingCount sân đang đá · Check-in/out", "$activePlayingCount live · Check-in/out"),
+            subtitle = tr("$activePlayingCount sân đang đá · Nhận & trả sân", "$activePlayingCount live · Check-in/out"),
             icon = Icons.Outlined.SportsSoccer,
             iconColor = ProColors.Emerald,
             iconBg = ProColors.EmeraldBg,
@@ -811,8 +811,8 @@ private fun StaffHomeHub(
             onClick = { onNavigate(StaffTab.POS) },
         ),
         StaffMenuOption(
-            title = tr("Giải đấu tại quầy", "Tournaments"),
-            subtitle = tr("$tournamentCount giải · Ghi danh & thu lệ phí", "$tournamentCount events · Roster & fees"),
+            title = tr("Giải đấu", "Tournaments"),
+            subtitle = tr("$tournamentCount giải · Ghi danh & check-in đội", "$tournamentCount events · Roster & check-in"),
             icon = Icons.Rounded.EmojiEvents,
             iconColor = Color(0xFFD97706),
             iconBg = Color(0xFFFEF3C7),
@@ -821,16 +821,16 @@ private fun StaffHomeHub(
             onClick = { onNavigate(StaffTab.TOURNAMENTS) },
         ),
         StaffMenuOption(
-            title = tr("Ca trực & Két tiền", "Shifts & Cashbox"),
-            subtitle = tr("Chấm công, bàn giao tiền ca", "Clock-in/out & cash handover"),
+            title = tr("Ca trực & Bàn giao", "Shifts & Handover"),
+            subtitle = tr("Chấm công & nộp két cuối ca", "Clock-in/out & cash handover"),
             icon = Icons.Rounded.AccountBalanceWallet,
             iconColor = ProColors.Sky,
             iconBg = ProColors.SkyBg,
             onClick = { onNavigate(StaffTab.SHIFT) },
         ),
         StaffMenuOption(
-            title = tr("Khách vãng lai", "Walk-in Booking"),
-            subtitle = tr("Nhận khách & mở sân trực tiếp", "Create instant counter booking"),
+            title = tr("Cho thuê sân", "Walk-in Rental"),
+            subtitle = tr("Tạo đơn thuê trực tiếp tại quầy", "Create instant counter booking"),
             icon = Icons.Rounded.Bolt,
             iconColor = Color(0xFF0D9488),
             iconBg = Color(0xFFCCFBF1),
@@ -1010,7 +1010,7 @@ private fun StaffHomeHub(
         }
 
         item {
-            ProSectionHeader(tr("Nghiệp vụ tại quầy", "Counter Operations"))
+            ProSectionHeader(tr("Danh mục chức năng", "Staff Operations"))
         }
 
         val rows = menuOptions.chunked(2)
