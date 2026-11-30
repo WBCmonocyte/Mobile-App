@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
@@ -1781,60 +1782,44 @@ private fun OwnerShiftsTab(
         item {
             ProCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFF3F6FA),
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ProColors.Surface,
+                        Row(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onPrevWeek() },
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = ProColors.Ink)
+                            IconButton(onClick = onPrevWeek, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = ProColors.Ink, modifier = Modifier.size(20.dp))
                             }
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { showOwnerDatePicker = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.35f)),
-                        ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showOwnerDatePicker = true }
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.Center,
                             ) {
-                                Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Lịch tuần (bấm chọn ngày)", fontSize = 11.sp, color = ProColors.SubInk, maxLines = 1)
-                                    Text(
-                                        text = "Tuần $shortStart – $shortEnd",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = ProColors.Ink,
-                                        maxLines = 1,
-                                    )
-                                }
+                                Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = "Tuần $shortStart – $shortEnd",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = ProColors.Ink,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Mở lịch", tint = ProColors.SubInk, modifier = Modifier.size(18.dp))
                             }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ProColors.Surface,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onNextWeek() },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = ProColors.Ink)
+                            IconButton(onClick = onNextWeek, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = ProColors.Ink, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -2021,19 +2006,21 @@ private fun OwnerShiftsTab(
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { showOwnerDatePicker = true },
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.35f)),
+                                color = Color(0xFFF3F6FA),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Ngày xem phân ca (bấm đổi)", fontSize = 11.sp, color = ProColors.SubInk)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(17.dp))
                                         Text("$weekdayText, $selectedDate", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
                                     }
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Đổi ngày", tint = ProColors.SubInk, modifier = Modifier.size(18.dp))
                                 }
                             }
                             FilterChip(

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
@@ -2787,119 +2788,94 @@ private fun StaffShiftCalendarCard(
         }
     }
 
-    val headerCaption = when {
-        selectedDate == "ALL" -> "Tất cả ca trực (bấm chọn ngày)"
-        selectedDate == null -> "Lịch tuần (bấm chọn ngày)"
-        selectedDate == todayStr -> "Hôm nay (bấm đổi ngày)"
-        else -> "Ngày đang xem (bấm đổi ngày)"
-    }
     val headerValue = when {
-        selectedDate == "ALL" -> "Toàn bộ ${shifts.size} ca đã phân"
+        selectedDate == "ALL" -> "Tất cả (${shifts.size} ca)"
         selectedDate == null -> "Tuần ${currentMonday.format(dayMonthFmt)} – ${sunday.format(dayMonthFmt)}"
         parsedSelectedDate != null -> "${weekdayLabel(parsedSelectedDate)}, ${parsedSelectedDate.format(dateFormatter)}"
         else -> selectedDate
     }
 
     ProCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Ô chọn lịch giống giao diện Tạo giải đấu + nút chuyển ngày/tuần nhanh
-            Row(
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Thanh chọn ngày hợp nhất gọn đẹp
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFFF3F6FA),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ProColors.Surface,
+                Row(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    IconButton(
+                        onClick = {
                             if (parsedSelectedDate != null) {
                                 onSelectDate(parsedSelectedDate.minusDays(1).format(dateFormatter))
                             } else {
                                 onPrevWeek()
                             }
                         },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             Icons.Rounded.ChevronLeft,
                             contentDescription = "Trước",
                             tint = ProColors.Ink,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                }
 
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showStaffDatePicker = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.35f)),
-                ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showStaffDatePicker = true }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(ProColors.PrimarySoft),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Outlined.CalendarMonth,
-                                contentDescription = null,
-                                tint = ProColors.Primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = headerCaption,
-                                fontSize = 11.sp,
-                                color = ProColors.SubInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = headerValue,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = ProColors.Ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Icon(
+                            Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = ProColors.Primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = headerValue,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = ProColors.Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Mở lịch",
+                            tint = ProColors.SubInk,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
-                }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ProColors.Surface,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
+                    IconButton(
+                        onClick = {
                             if (parsedSelectedDate != null) {
                                 onSelectDate(parsedSelectedDate.plusDays(1).format(dateFormatter))
                             } else {
                                 onNextWeek()
                             }
                         },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                        modifier = Modifier.size(36.dp),
+                    ) {
                         Icon(
                             Icons.Rounded.ChevronRight,
                             contentDescription = "Sau",
                             tint = ProColors.Ink,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
