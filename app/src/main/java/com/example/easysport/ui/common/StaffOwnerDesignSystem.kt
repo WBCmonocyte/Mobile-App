@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /**
  * Bộ thành phần giao diện dùng chung cho Nhân viên & Chủ sân,
@@ -490,6 +492,99 @@ fun ProSectionHeader(
                     .clickable(onClick = onAction)
                     .padding(horizontal = 6.dp, vertical = 3.dp),
             )
+        }
+    }
+}
+
+/**
+ * Dải lịch 7 ngày (T2..CN) dạng ô vuông bo góc hiện đại,
+ * dùng chung cho cả Chủ sân và Nhân viên, kết hợp với DatePickerDialog.
+ */
+@Composable
+fun ProWeekDayStrip(
+    weekMonday: LocalDate,
+    selectedDateStr: String?,
+    todayStr: String,
+    dotColorForDate: (String) -> Color = { Color.Transparent },
+    onSelectDate: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+    val weekdayLabels = remember { listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN") }
+    val days = remember(weekMonday) {
+        (0L..6L).map { offset ->
+            val d = weekMonday.plusDays(offset)
+            d to d.format(dateFmt)
+        }
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        days.forEachIndexed { idx, (date, dateStr) ->
+            val isSelected = selectedDateStr == dateStr
+            val isToday = dateStr == todayStr
+            val dotColor = dotColorForDate(dateStr)
+
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = weekdayLabels[idx],
+                    fontSize = 11.5.sp,
+                    fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) ProColors.Primary else ProColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            when {
+                                isSelected -> ProColors.Primary
+                                isToday -> Color(0xFFF3F6FA)
+                                else -> Color(0xFFF3F6FA)
+                            }
+                        )
+                        .then(
+                            if (isToday && !isSelected) {
+                                Modifier.border(
+                                    width = 1.5.dp,
+                                    color = ProColors.Primary.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                            } else Modifier
+                        )
+                        .clickable { onSelectDate(dateStr) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = date.dayOfMonth.toString(),
+                            fontSize = 15.5.sp,
+                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) Color.White else ProColors.Ink,
+                        )
+                        if (dotColor != Color.Transparent) {
+                            Spacer(Modifier.height(2.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) Color.White else dotColor),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
@@ -113,6 +114,7 @@ import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
+import com.example.easysport.ui.common.ProWeekDayStrip
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
@@ -246,6 +248,20 @@ fun OwnerDashboardScreen(
         scope.launch {
             isRefreshing = true
             StaffOwnerApiClient.getOwnerWeekSchedule(nextWeek, selectedBranchId)
+                .onSuccess { schedule = it }
+                .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
+            isRefreshing = false
+        }
+    }
+
+    fun jumpToWeekOf(date: LocalDate) {
+        val fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+        val targetMonday = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).format(fmt)
+        if (targetMonday == weekStart && schedule?.weekStart == targetMonday) return
+        weekStart = targetMonday
+        scope.launch {
+            isRefreshing = true
+            StaffOwnerApiClient.getOwnerWeekSchedule(targetMonday, selectedBranchId)
                 .onSuccess { schedule = it }
                 .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
             isRefreshing = false
@@ -387,6 +403,7 @@ fun OwnerDashboardScreen(
                     },
                     onPrevWeek = { shiftWeekBy(-7) },
                     onNextWeek = { shiftWeekBy(7) },
+                    onJumpToDate = { picked -> jumpToWeekOf(picked) },
                     onAutoAssign = { showAutoAssignConfirm = true },
                     onOpenAssign = {
                         assignInitialDate = null
@@ -1691,6 +1708,7 @@ private fun OwnerBookingsScreen(overview: OwnerOverviewData?) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OwnerShiftsTab(
     schedule: OwnerWeekSchedule?,
@@ -1700,18 +1718,33 @@ private fun OwnerShiftsTab(
     onSelectBranch: (String?) -> Unit,
     onPrevWeek: () -> Unit,
     onNextWeek: () -> Unit,
+    onJumpToDate: (LocalDate) -> Unit,
     onAutoAssign: () -> Unit,
     onOpenAssign: () -> Unit,
     onSlotClick: (date: String, slotLabel: String) -> Unit,
     onDeleteShift: (StaffShiftItem) -> Unit,
 ) {
     var rulesExpanded by remember { mutableStateOf(false) }
+    var showOwnerDatePicker by remember { mutableStateOf(false) }
+    var pendingPickedDate by remember { mutableStateOf<String?>(null) }
+    val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+    val today = remember { LocalDate.now() }
+    val todayStr = remember(today) { today.format(dateFmt) }
 
     if (schedule == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = EsColors.Primary)
         }
         return
+    }
+
+    var selectedDate by remember(schedule.weekStart, pendingPickedDate) {
+        val target = pendingPickedDate?.takeIf { p -> schedule.days.any { it.date == p } }
+            ?: schedule.days.firstOrNull { it.date == todayStr }?.date
+            ?: schedule.days.firstOrNull { !it.isPast }?.date
+            ?: schedule.days.firstOrNull()?.date
+            ?: todayStr
+        mutableStateOf(target)
     }
 
     val missingTotal = (schedule.totalPositions - schedule.filledPositions).coerceAtLeast(0)
@@ -1722,7 +1755,7 @@ private fun OwnerShiftsTab(
     val shortEnd = schedule.weekEnd.take(5)
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (courts.isNotEmpty()) {
@@ -1745,33 +1778,49 @@ private fun OwnerShiftsTab(
                 }
             }
         }
-        // a. Thanh chọn tuần & độ phủ
+        // a. Thanh chọn lịch kiểu Tạo giải đấu & độ phủ ca
         item {
             ProCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ProColors.Surface)
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFFF3F6FA),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        IconButton(onClick = onPrevWeek) {
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = ProColors.Ink)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Tuần $shortStart – $shortEnd",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.5.sp,
-                                color = ProColors.Ink
-                            )
-                        }
-                        IconButton(onClick = onNextWeek) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = ProColors.Ink)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            IconButton(onClick = onPrevWeek, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = ProColors.Ink, modifier = Modifier.size(20.dp))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showOwnerDatePicker = true }
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = "Tuần $shortStart – $shortEnd",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = ProColors.Ink,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Mở lịch", tint = ProColors.SubInk, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = onNextWeek, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = ProColors.Ink, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
 
@@ -1899,9 +1948,9 @@ private fun OwnerShiftsTab(
             }
         }
 
-        // d. Chế độ Lịch bấm / Cả tuần / Lịch tháng (đồng bộ với Client)
+        // d. Chế độ Theo ngày (chọn lịch chuẩn Material 3 giống Tạo giải đấu) / Cả tuần
         item {
-            var viewMode by remember { mutableStateOf("DAY") } // "DAY", "WEEK", "MONTH"
+            var viewMode by remember { mutableStateOf("DAY") } // "DAY", "WEEK"
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier
@@ -1911,7 +1960,7 @@ private fun OwnerShiftsTab(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("DAY" to "Theo ngày", "WEEK" to "Cả tuần", "MONTH" to "Lịch tháng").forEach { (key, label) ->
+                    listOf("DAY" to "Theo ngày", "WEEK" to "Cả tuần").forEach { (key, label) ->
                         val active = viewMode == key
                         Box(
                             modifier = Modifier
@@ -1933,19 +1982,89 @@ private fun OwnerShiftsTab(
                 }
                 when (viewMode) {
                     "DAY" -> if (schedule.days.isNotEmpty()) {
-                        val todayFmt = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
-                        var selectedDate by remember(schedule.weekStart) {
-                            mutableStateOf(
-                                schedule.days.firstOrNull { it.date == todayFmt }?.date
-                                    ?: schedule.days.firstOrNull { !it.isPast }?.date
-                                    ?: schedule.days.first().date
+                        val parsedSel = remember(selectedDate) {
+                            runCatching { LocalDate.parse(selectedDate, dateFmt) }.getOrElse { today }
+                        }
+                        val weekdayText = when (parsedSel.dayOfWeek) {
+                            DayOfWeek.MONDAY -> "Thứ 2"
+                            DayOfWeek.TUESDAY -> "Thứ 3"
+                            DayOfWeek.WEDNESDAY -> "Thứ 4"
+                            DayOfWeek.THURSDAY -> "Thứ 5"
+                            DayOfWeek.FRIDAY -> "Thứ 6"
+                            DayOfWeek.SATURDAY -> "Thứ 7"
+                            DayOfWeek.SUNDAY -> "Chủ Nhật"
+                            else -> ""
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showOwnerDatePicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFF3F6FA),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(17.dp))
+                                        Text("$weekdayText, $selectedDate", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                                    }
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Đổi ngày", tint = ProColors.SubInk, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            FilterChip(
+                                selected = selectedDate == todayStr,
+                                onClick = {
+                                    pendingPickedDate = todayStr
+                                    selectedDate = todayStr
+                                    onJumpToDate(today)
+                                },
+                                label = { Text("Hôm nay", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = ProColors.Primary,
+                                    selectedLabelColor = Color.White,
+                                ),
                             )
                         }
-                        InteractiveWeekCalendarStrip(
-                            days = schedule.days,
-                            selectedDate = selectedDate,
-                            onSelectDate = { selectedDate = it }
-                        )
+                        val weekMonday = remember(schedule.weekStart) {
+                            runCatching { LocalDate.parse(schedule.weekStart, dateFmt) }
+                                .getOrElse { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+                        }
+                        ProCard {
+                            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                                ProWeekDayStrip(
+                                    weekMonday = weekMonday,
+                                    selectedDateStr = selectedDate,
+                                    todayStr = todayStr,
+                                    dotColorForDate = { dStr ->
+                                        val dayObj = schedule.days.firstOrNull { it.date == dStr }
+                                        val missing = dayObj?.slots?.sumOf { (it.minStaff - it.shifts.size).coerceAtLeast(0) } ?: 0
+                                        val assigned = dayObj?.slots?.sumOf { it.shifts.size } ?: 0
+                                        when {
+                                            dayObj == null -> Color.Transparent
+                                            missing > 0 -> ProColors.Amber
+                                            assigned > 0 -> ProColors.Emerald
+                                            else -> Color.Transparent
+                                        }
+                                    },
+                                    onSelectDate = { dStr ->
+                                        pendingPickedDate = dStr
+                                        selectedDate = dStr
+                                    },
+                                )
+                            }
+                        }
                         val selectedDay = schedule.days.firstOrNull { it.date == selectedDate } ?: schedule.days.first()
                         DayScheduleCard(
                             day = selectedDay,
@@ -1953,7 +2072,7 @@ private fun OwnerShiftsTab(
                             onDeleteShift = onDeleteShift
                         )
                     }
-                    "WEEK" -> {
+                    else -> {
                         ProSectionHeader("Lịch trực 7 ngày")
                         schedule.days.forEach { day ->
                             DayScheduleCard(
@@ -1963,19 +2082,40 @@ private fun OwnerShiftsTab(
                             )
                         }
                     }
-                    else -> {
-                        val branchShifts = remember(allShifts, selectedBranchId) {
-                            if (selectedBranchId.isNullOrBlank()) allShifts
-                            else allShifts.filter { it.courtId == selectedBranchId }
-                        }
-                        OwnerMonthCalendarSection(
-                            shifts = branchShifts,
-                            onAssignForDate = { dateStr -> onSlotClick(dateStr, "Ca Sáng (06:00 - 12:00)") },
-                            onDeleteShift = onDeleteShift
-                        )
-                    }
                 }
             }
+        }
+    }
+
+    // Material 3 DatePickerDialog giống lúc tạo giải đấu
+    if (showOwnerDatePicker) {
+        val initDate = remember(selectedDate) {
+            runCatching { LocalDate.parse(selectedDate, dateFmt) }.getOrElse { today }
+        }
+        val initMillis = remember(initDate) {
+            initDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+        DatePickerDialog(
+            onDismissRequest = { showOwnerDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val ms = dpState.selectedDateMillis ?: initMillis
+                        val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        val pickedStr = picked.format(dateFmt)
+                        pendingPickedDate = pickedStr
+                        selectedDate = pickedStr
+                        onJumpToDate(picked)
+                        showOwnerDatePicker = false
+                    },
+                ) { Text("Chọn ngày", fontWeight = FontWeight.Bold, color = ProColors.Primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOwnerDatePicker = false }) { Text("Hủy") }
+            },
+        ) {
+            DatePicker(state = dpState)
         }
     }
 }

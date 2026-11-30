@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
@@ -98,6 +99,7 @@ import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.ProTopBar
+import com.example.easysport.ui.common.ProWeekDayStrip
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
@@ -121,7 +123,7 @@ private enum class StaffTab(val label: String, val labelEn: String, val title: S
     PITCHES("Sơ đồ sân", "Courts", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
     BOOKINGS("Đơn đặt", "Bookings", "Đơn đặt sân", "Bookings", Icons.AutoMirrored.Outlined.ReceiptLong),
     POS("Quầy POS", "POS", "Quầy dịch vụ POS", "POS Counter", Icons.Outlined.LocalDrink),
-    TOURNAMENTS("Giải đấu", "Events", "Giải đấu tại quầy", "Tournaments", Icons.Rounded.EmojiEvents),
+    TOURNAMENTS("Giải đấu", "Tournaments", "Giải đấu", "Tournaments", Icons.Rounded.EmojiEvents),
     SHIFT("Ca & Két", "Shifts", "Ca trực & Bàn giao két", "Shifts & Cashbox", Icons.Outlined.CalendarMonth),
 }
 
@@ -181,9 +183,7 @@ fun StaffDashboardScreen(
 
     val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
     val currentShiftForContext = remember(myShifts, todayStr) {
-        myShifts.firstOrNull { it.status == "ACTIVE" && it.shiftDate == todayStr }
-            ?: myShifts.firstOrNull { it.status == "UPCOMING" && it.shiftDate == todayStr }
-            ?: myShifts.lastOrNull { it.status == "COMPLETED" && it.shiftDate == todayStr }
+        selectBestMatchingShift(myShifts, todayStr)
     }
     val assignedCourt = remember(courts, currentShiftForContext) {
         courts.firstOrNull { it.id == currentShiftForContext?.courtId }
@@ -566,6 +566,7 @@ fun StaffDashboardScreen(
             assignedCourt = assignedCourt,
             initialCourt = walkInPreselectedCourt,
             initialField = walkInPreselectedField,
+            bookings = bookings,
             onDismiss = { showWalkInSheet = false },
             onConfirm = { courtId, fieldDetail, slot, name, phone, price, deposit, remaining, paymentMethod ->
                 val createAction = {
@@ -784,7 +785,7 @@ private fun StaffHomeHub(
     val menuOptions = listOf(
         StaffMenuOption(
             title = tr("Sơ đồ sân", "Court Map"),
-            subtitle = tr("$activePlayingCount sân đang đá · Check-in/out", "$activePlayingCount live · Check-in/out"),
+            subtitle = tr("$activePlayingCount sân đang đá · Nhận & trả sân", "$activePlayingCount live · Check-in/out"),
             icon = Icons.Outlined.SportsSoccer,
             iconColor = ProColors.Emerald,
             iconBg = ProColors.EmeraldBg,
@@ -811,8 +812,8 @@ private fun StaffHomeHub(
             onClick = { onNavigate(StaffTab.POS) },
         ),
         StaffMenuOption(
-            title = tr("Giải đấu tại quầy", "Tournaments"),
-            subtitle = tr("$tournamentCount giải · Ghi danh & thu lệ phí", "$tournamentCount events · Roster & fees"),
+            title = tr("Giải đấu", "Tournaments"),
+            subtitle = tr("$tournamentCount giải · Ghi danh & check-in đội", "$tournamentCount events · Roster & check-in"),
             icon = Icons.Rounded.EmojiEvents,
             iconColor = Color(0xFFD97706),
             iconBg = Color(0xFFFEF3C7),
@@ -821,16 +822,16 @@ private fun StaffHomeHub(
             onClick = { onNavigate(StaffTab.TOURNAMENTS) },
         ),
         StaffMenuOption(
-            title = tr("Ca trực & Két tiền", "Shifts & Cashbox"),
-            subtitle = tr("Chấm công, bàn giao tiền ca", "Clock-in/out & cash handover"),
+            title = tr("Ca trực & Bàn giao", "Shifts & Handover"),
+            subtitle = tr("Chấm công & nộp két cuối ca", "Clock-in/out & cash handover"),
             icon = Icons.Rounded.AccountBalanceWallet,
             iconColor = ProColors.Sky,
             iconBg = ProColors.SkyBg,
             onClick = { onNavigate(StaffTab.SHIFT) },
         ),
         StaffMenuOption(
-            title = tr("Khách vãng lai", "Walk-in Booking"),
-            subtitle = tr("Nhận khách & mở sân trực tiếp", "Create instant counter booking"),
+            title = tr("Cho thuê sân", "Walk-in Rental"),
+            subtitle = tr("Tạo đơn thuê trực tiếp tại quầy", "Create instant counter booking"),
             icon = Icons.Rounded.Bolt,
             iconColor = Color(0xFF0D9488),
             iconBg = Color(0xFFCCFBF1),
@@ -839,7 +840,7 @@ private fun StaffHomeHub(
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Hero Card giống Chủ sân
@@ -987,16 +988,20 @@ private fun StaffHomeHub(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = tr("Ca trực hôm nay chưa chấm công vào ca", "Today's shift not clocked in yet"),
+                                text = tr("Bạn chưa chấm công vào ca", "Shift not clocked in yet"),
                                 fontWeight = FontWeight.Bold,
                                 color = ProColors.Ink,
                                 fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = tr("${currentShift.shiftSlot} · Bấm để chấm công bắt đầu ca", "${currentShift.shiftSlot} · Tap to clock in"),
+                                text = tr("${currentShift.shiftSlot} · Bấm để vào ca ngay", "${currentShift.shiftSlot} · Tap to clock in"),
                                 color = ProColors.Sky,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = ProColors.Sky)
@@ -1006,7 +1011,7 @@ private fun StaffHomeHub(
         }
 
         item {
-            ProSectionHeader(tr("Nghiệp vụ tại quầy", "Counter Operations"))
+            ProSectionHeader(tr("Danh mục chức năng", "Staff Operations"))
         }
 
         val rows = menuOptions.chunked(2)
@@ -1040,12 +1045,15 @@ private fun StaffHubTile(
         border = BorderStroke(1.dp, ProColors.Border),
         shadowElevation = 2.dp,
         modifier = modifier
+            .height(144.dp)
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = option.onClick),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(15.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1054,16 +1062,16 @@ private fun StaffHubTile(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(option.iconBg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = option.icon,
-                        contentDescription = null,
+                        contentDescription = option.title,
                         tint = option.iconColor,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
                 if (option.badgeCount > 0) {
@@ -1074,18 +1082,18 @@ private fun StaffHubTile(
                         Text(
                             text = option.badgeCount.toString(),
                             color = Color.White,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = option.title,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontSize = 14.5.sp,
                     color = ProColors.Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2303,13 +2311,7 @@ private fun StaffShiftTab(
     val todayStr = remember(today) { today.format(dateFormatter) }
 
     val activeShift = remember(shifts, todayStr) {
-        shifts.firstOrNull { it.status == "ACTIVE" }
-            ?: shifts.firstOrNull { it.status == "UPCOMING" && it.shiftDate == todayStr }
-            ?: shifts.firstOrNull {
-                it.status == "UPCOMING" && runCatching {
-                    !LocalDate.parse(it.shiftDate, dateFormatter).isBefore(today)
-                }.getOrDefault(false)
-            }
+        selectBestMatchingShift(shifts, todayStr)
     }
     val handoverShift = remember(shifts, todayStr) {
         shifts.firstOrNull { it.status == "ACTIVE" }
@@ -2635,7 +2637,14 @@ private fun StaffShiftTab(
                 selectedDate = selectedDateFilter,
                 todayStr = todayStr,
                 shifts = shifts,
-                onSelectDate = { selectedDateFilter = it },
+                onSelectDate = { dStr ->
+                    selectedDateFilter = dStr
+                    if (dStr != null && dStr != "ALL") {
+                        runCatching { LocalDate.parse(dStr, dateFormatter) }.getOrNull()?.let { picked ->
+                            currentWeekMonday = picked.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                        }
+                    }
+                },
                 onPrevWeek = { currentWeekMonday = currentWeekMonday.minusWeeks(1) },
                 onNextWeek = { currentWeekMonday = currentWeekMonday.plusWeeks(1) },
                 onResetToday = {
@@ -2756,339 +2765,178 @@ private fun StaffShiftCalendarCard(
     onResetToday: () -> Unit,
 ) {
     val dayMonthFmt = remember { DateTimeFormatter.ofPattern("dd/MM") }
-    val sunday = remember(currentMonday) { currentMonday.plusDays(6) }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
-    var weekMode by remember { mutableStateOf(true) }
-    var currentYearMonth by remember { mutableStateOf(YearMonth.from(LocalDate.now())) }
-    val isCurrentWeek = remember(currentMonday) {
-        val now = LocalDate.now()
-        val thisMonday = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        currentMonday == thisMonday
+    val sunday = remember(currentMonday) { currentMonday.plusDays(6) }
+    var showStaffDatePicker by remember { mutableStateOf(false) }
+
+    val parsedSelectedDate = remember(selectedDate) {
+        if (selectedDate != null && selectedDate != "ALL") {
+            runCatching { LocalDate.parse(selectedDate, dateFormatter) }.getOrNull()
+        } else null
     }
 
-    val weekDays = remember(currentMonday) {
-        (0L..6L).map { offset ->
-            val d = currentMonday.plusDays(offset)
-            val dStr = d.format(dateFormatter)
-            val wLabel = when (d.dayOfWeek) {
-                DayOfWeek.MONDAY -> "T2"
-                DayOfWeek.TUESDAY -> "T3"
-                DayOfWeek.WEDNESDAY -> "T4"
-                DayOfWeek.THURSDAY -> "T5"
-                DayOfWeek.FRIDAY -> "T6"
-                DayOfWeek.SATURDAY -> "T7"
-                DayOfWeek.SUNDAY -> "CN"
-                else -> ""
-            }
-            StaffCalendarDay(date = d, dateStr = dStr, weekday = wLabel)
+    val weekdayLabel: (LocalDate) -> String = { d ->
+        when (d.dayOfWeek) {
+            DayOfWeek.MONDAY -> "Thứ 2"
+            DayOfWeek.TUESDAY -> "Thứ 3"
+            DayOfWeek.WEDNESDAY -> "Thứ 4"
+            DayOfWeek.THURSDAY -> "Thứ 5"
+            DayOfWeek.FRIDAY -> "Thứ 6"
+            DayOfWeek.SATURDAY -> "Thứ 7"
+            DayOfWeek.SUNDAY -> "Chủ Nhật"
+            else -> ""
         }
     }
 
+    val headerValue = when {
+        selectedDate == "ALL" -> "Tất cả (${shifts.size} ca)"
+        selectedDate == null -> "Tuần ${currentMonday.format(dayMonthFmt)} – ${sunday.format(dayMonthFmt)}"
+        parsedSelectedDate != null -> "${weekdayLabel(parsedSelectedDate)}, ${parsedSelectedDate.format(dateFormatter)}"
+        else -> selectedDate
+    }
+
     ProCard {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Chuyển chế độ Tuần / Tháng đồng bộ với Client
-            EsSegmentedControl(
-                leftLabel = "Lịch tuần",
-                rightLabel = "Lịch tháng",
-                isLeftSelected = weekMode,
-                onSelectLeft = { weekMode = true },
-                onSelectRight = { weekMode = false },
-            )
-
-            // Header: week or month navigation
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Thanh chọn ngày hợp nhất gọn đẹp
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFFF3F6FA),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (weekMode) {
-                            "Tuần ${currentMonday.format(dayMonthFmt)} - ${sunday.format(dayMonthFmt)}"
-                        } else {
-                            "Tháng ${currentYearMonth.monthValue}, ${currentYearMonth.year}"
-                        },
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.5.sp,
-                        color = ProColors.Ink
-                    )
-                    if (weekMode && isCurrentWeek) {
-                        ProStatusDotPill(
-                            text = "Tuần này",
-                            dotColor = ProColors.Primary,
-                            textColor = ProColors.Primary,
-                            bgColor = ProColors.PrimarySoft
-                        )
-                    } else if (!weekMode && currentYearMonth == YearMonth.now()) {
-                        ProStatusDotPill(
-                            text = "Tháng này",
-                            dotColor = ProColors.Primary,
-                            textColor = ProColors.Primary,
-                            bgColor = ProColors.PrimarySoft
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     IconButton(
                         onClick = {
-                            if (weekMode) onPrevWeek() else currentYearMonth = currentYearMonth.minusMonths(1)
+                            if (parsedSelectedDate != null) {
+                                onSelectDate(parsedSelectedDate.minusDays(1).format(dateFormatter))
+                            } else {
+                                onPrevWeek()
+                            }
                         },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             Icons.Rounded.ChevronLeft,
-                            contentDescription = if (weekMode) "Tuần trước" else "Tháng trước",
-                            tint = ProColors.SubInk,
-                            modifier = Modifier.size(20.dp)
+                            contentDescription = "Trước",
+                            tint = ProColors.Ink,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    if ((weekMode && !isCurrentWeek) || (!weekMode && currentYearMonth != YearMonth.now())) {
-                        IconButton(
-                            onClick = {
-                                currentYearMonth = YearMonth.now()
-                                onResetToday()
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Today,
-                                contentDescription = "Về hôm nay",
-                                tint = ProColors.Primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { showStaffDatePicker = true }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = ProColors.Primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = headerValue,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = ProColors.Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Mở lịch",
+                            tint = ProColors.SubInk,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
+
                     IconButton(
                         onClick = {
-                            if (weekMode) onNextWeek() else currentYearMonth = currentYearMonth.plusMonths(1)
+                            if (parsedSelectedDate != null) {
+                                onSelectDate(parsedSelectedDate.plusDays(1).format(dateFormatter))
+                            } else {
+                                onNextWeek()
+                            }
                         },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             Icons.Rounded.ChevronRight,
-                            contentDescription = if (weekMode) "Tuần sau" else "Tháng sau",
-                            tint = ProColors.SubInk,
-                            modifier = Modifier.size(20.dp)
+                            contentDescription = "Sau",
+                            tint = ProColors.Ink,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
 
-            if (weekMode) {
-                // 7-day strip
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    weekDays.forEach { day ->
-                        val isSelected = selectedDate == day.dateStr
-                        val isToday = day.dateStr == todayStr
-                        val dayShifts = shifts.filter { it.shiftDate == day.dateStr }
-                        val hasActive = dayShifts.any { it.status == "ACTIVE" }
-                        val hasUpcoming = dayShifts.any { it.status == "UPCOMING" }
-                        val hasCompleted = dayShifts.any { it.status == "COMPLETED" }
-
-                        val dotColor = when {
-                            hasActive -> ProColors.Emerald
-                            hasUpcoming -> ProColors.Primary
-                            hasCompleted -> ProColors.Muted
-                            else -> Color.Transparent
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isSelected) ProColors.Primary
-                                    else if (isToday) ProColors.PrimarySoft.copy(alpha = 0.6f)
-                                    else Color.White
-                                )
-                                .border(
-                                    width = if (isSelected || isToday) 1.5.dp else 1.dp,
-                                    color = if (isSelected) ProColors.Primary else if (isToday) ProColors.Primary.copy(alpha = 0.7f) else ProColors.Border,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable {
-                                    if (isSelected) onSelectDate(null) else onSelectDate(day.dateStr)
-                                }
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = day.weekday,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) Color.White.copy(alpha = 0.85f) else ProColors.Muted
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = day.date.dayOfMonth.toString(),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else ProColors.Ink
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            if (dayShifts.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) Color.White else dotColor)
-                                )
-                            } else {
-                                Spacer(Modifier.size(6.dp))
-                            }
-                        }
+            // Dải lịch 7 ngày (T2..CN) dạng ô bo góc chọn trực tiếp
+            ProWeekDayStrip(
+                weekMonday = currentMonday,
+                selectedDateStr = selectedDate,
+                todayStr = todayStr,
+                dotColorForDate = { dStr ->
+                    val dayShifts = shifts.filter { it.shiftDate == dStr }
+                    when {
+                        dayShifts.any { it.status == "ACTIVE" } -> ProColors.Emerald
+                        dayShifts.any { it.status == "UPCOMING" } -> ProColors.Primary
+                        dayShifts.isNotEmpty() -> ProColors.Muted
+                        else -> Color.Transparent
                     }
-                }
-            } else {
-                // Lưới Lịch tháng (7 cột T2..CN đồng bộ với Client)
-                val headers = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
-                Row(Modifier.fillMaxWidth()) {
-                    headers.forEach { h ->
-                        Text(
-                            text = h,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ProColors.Muted
-                        )
-                    }
-                }
-                val daysInMonth = currentYearMonth.lengthOfMonth()
-                val firstOffset = currentYearMonth.atDay(1).dayOfWeek.value - 1
-                val totalCells = ((firstOffset + daysInMonth + 6) / 7) * 7
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (row in 0 until (totalCells / 7)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (col in 0 until 7) {
-                                val cellIdx = row * 7 + col
-                                val dayNum = cellIdx - firstOffset + 1
-                                if (dayNum in 1..daysInMonth) {
-                                    val d = currentYearMonth.atDay(dayNum)
-                                    val dStr = d.format(dateFormatter)
-                                    val isSelected = selectedDate == dStr
-                                    val isToday = dStr == todayStr
-                                    val dayShifts = shifts.filter { it.shiftDate == dStr }
-                                    val dotColor = when {
-                                        dayShifts.any { it.status == "ACTIVE" } -> ProColors.Emerald
-                                        dayShifts.any { it.status == "UPCOMING" } -> ProColors.Primary
-                                        dayShifts.isNotEmpty() -> ProColors.Muted
-                                        else -> Color.Transparent
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                when {
-                                                    isSelected -> ProColors.Primary
-                                                    isToday -> ProColors.PrimarySoft.copy(alpha = 0.7f)
-                                                    else -> Color.Transparent
-                                                }
-                                            )
-                                            .border(
-                                                width = if (isSelected || isToday) 1.dp else 0.dp,
-                                                color = if (isSelected || isToday) ProColors.Primary else Color.Transparent,
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                            .clickable {
-                                                if (isSelected) onSelectDate(null) else onSelectDate(dStr)
-                                            }
-                                            .padding(vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = dayNum.toString(),
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color.White else ProColors.Ink
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isSelected && dayShifts.isNotEmpty()) Color.White else dotColor)
-                                        )
-                                    }
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                },
+                onSelectDate = { dStr -> onSelectDate(dStr) },
+            )
 
-            // Quick filter chips + Material 3 DatePickerDialog
-            var showStaffDatePicker by remember { mutableStateOf(false) }
-            LazyRow(
-                Modifier.fillMaxWidth(),
+            // Các chip lọc nhanh
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                item {
-                    FilterChip(
-                        selected = false,
-                        onClick = { showStaffDatePicker = true },
-                        leadingIcon = {
-                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text("Chọn lịch", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFEEF4FF),
-                            labelColor = ProColors.Primary,
-                            iconColor = ProColors.Primary,
-                        )
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedDate == null,
-                        onClick = { onSelectDate(null) },
-                        label = { Text("Xem cả tuần", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.PrimarySoft,
-                            selectedLabelColor = ProColors.Primary
-                        )
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedDate == todayStr,
-                        onClick = {
-                            onResetToday()
-                            onSelectDate(todayStr)
-                        },
-                        label = { Text("Hôm nay", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.PrimarySoft,
-                            selectedLabelColor = ProColors.Primary
-                        )
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedDate == "ALL",
-                        onClick = { onSelectDate("ALL") },
-                        label = { Text("Tất cả (${shifts.size})", fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.PrimarySoft,
-                            selectedLabelColor = ProColors.Primary
-                        )
-                    )
-                }
+                FilterChip(
+                    selected = selectedDate == todayStr,
+                    onClick = { onResetToday() },
+                    label = { Text("Hôm nay", fontSize = 12.sp, fontWeight = if (selectedDate == todayStr) FontWeight.Bold else FontWeight.Medium) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ProColors.Primary,
+                        selectedLabelColor = Color.White,
+                    ),
+                )
+                FilterChip(
+                    selected = selectedDate == null,
+                    onClick = { onSelectDate(null) },
+                    label = { Text("Cả tuần", fontSize = 12.sp, fontWeight = if (selectedDate == null) FontWeight.Bold else FontWeight.Medium) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ProColors.Primary,
+                        selectedLabelColor = Color.White,
+                    ),
+                )
+                FilterChip(
+                    selected = selectedDate == "ALL",
+                    onClick = { onSelectDate("ALL") },
+                    label = { Text("Tất cả (${shifts.size})", fontSize = 12.sp, fontWeight = if (selectedDate == "ALL") FontWeight.Bold else FontWeight.Medium) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ProColors.Primary,
+                        selectedLabelColor = Color.White,
+                    ),
+                )
             }
 
+            // Material 3 DatePickerDialog thật (giống lúc tạo giải đấu)
             if (showStaffDatePicker) {
-                val parsed = remember(selectedDate) {
-                    if (selectedDate != null && selectedDate != "ALL") {
-                        runCatching { LocalDate.parse(selectedDate, dateFormatter) }.getOrElse { LocalDate.now() }
-                    } else LocalDate.now()
-                }
-                val initMillis = remember(parsed) {
-                    parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                val initDate = parsedSelectedDate ?: LocalDate.now()
+                val initMillis = remember(initDate) {
+                    initDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
                 }
                 val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
                 DatePickerDialog(
@@ -3101,7 +2949,7 @@ private fun StaffShiftCalendarCard(
                                 onSelectDate(picked.format(dateFormatter))
                                 showStaffDatePicker = false
                             },
-                        ) { Text("Xem ngày này", fontWeight = FontWeight.Bold, color = ProColors.Primary) }
+                        ) { Text("Chọn ngày", fontWeight = FontWeight.Bold, color = ProColors.Primary) }
                     },
                     dismissButton = {
                         TextButton(onClick = { showStaffDatePicker = false }) { Text("Hủy") }
@@ -3137,6 +2985,49 @@ private fun parseShiftHours(slotLabel: String): Double {
         val e = LocalTime.parse(match.groupValues[2], fmt)
         Duration.between(s, e).toMinutes() / 60.0
     }.getOrDefault(0.0)
+}
+
+private fun parseShiftTimes(shiftSlot: String): Pair<LocalTime, LocalTime>? {
+    val fmt = DateTimeFormatter.ofPattern("HH:mm")
+    val times = Regex("(\\d{2}:\\d{2})").findAll(shiftSlot).mapNotNull {
+        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
+    }.toList()
+    return if (times.size >= 2) Pair(times.first(), times.last()) else null
+}
+
+private fun selectBestMatchingShift(shifts: List<StaffShiftItem>, todayStr: String): StaffShiftItem? {
+    // 1. Any shift currently ACTIVE
+    shifts.firstOrNull { it.status == "ACTIVE" && it.shiftDate == todayStr }?.let { return it }
+    shifts.firstOrNull { it.status == "ACTIVE" }?.let { return it }
+
+    val nowTime = LocalTime.now()
+    val todayUpcoming = shifts.filter { it.status == "UPCOMING" && it.shiftDate == todayStr }
+    if (todayUpcoming.isNotEmpty()) {
+        // Shift whose slot window covers now (or starting within 30 min)
+        val currentSlot = todayUpcoming.firstOrNull { s ->
+            val times = parseShiftTimes(s.shiftSlot)
+            if (times != null) {
+                !nowTime.isBefore(times.first.minusMinutes(30)) && !nowTime.isAfter(times.second)
+            } else false
+        }
+        if (currentSlot != null) return currentSlot
+
+        // Next upcoming shift today that hasn't ended yet
+        val nextSlot = todayUpcoming.firstOrNull { s ->
+            val times = parseShiftTimes(s.shiftSlot)
+            times != null && times.second.isAfter(nowTime)
+        }
+        if (nextSlot != null) return nextSlot
+
+        // Fallback to the latest upcoming today
+        return todayUpcoming.lastOrNull()
+    }
+
+    // 2. Completed shift today
+    shifts.lastOrNull { it.status == "COMPLETED" && it.shiftDate == todayStr }?.let { return it }
+
+    // 3. Fallback to any upcoming shift
+    return shifts.firstOrNull { it.status == "UPCOMING" }
 }
 
 private fun bookingMatchesShift(booking: StaffBookingItem, shift: StaffShiftItem): Boolean {
@@ -3232,6 +3123,29 @@ private fun CheckOutBottomSheet(
     }
 }
 
+private fun subFieldsOverlapLocal(fieldA: String, fieldB: String): Boolean {
+    val a = fieldA.trim().lowercase()
+    val b = fieldB.trim().lowercase()
+    if (a.isEmpty() || b.isEmpty()) return true
+    return a == b || a.contains(b) || b.contains(a)
+}
+
+private fun timeRangesOverlapLocal(slotA: String, slotB: String): Boolean {
+    val fmt = DateTimeFormatter.ofPattern("HH:mm")
+    val tA = Regex("(\\d{2}:\\d{2})").findAll(slotA).mapNotNull {
+        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
+    }.toList()
+    val tB = Regex("(\\d{2}:\\d{2})").findAll(slotB).mapNotNull {
+        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
+    }.toList()
+    if (tA.size < 2 || tB.isEmpty()) return false
+    val aStart = tA.first()
+    val aEnd = tA.last()
+    val bStart = tB.first()
+    val bEnd = if (tB.size >= 2) tB.last() else bStart.plusHours(1)
+    return aStart.isBefore(bEnd) && aEnd.isAfter(bStart)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WalkInBottomSheet(
@@ -3239,6 +3153,7 @@ private fun WalkInBottomSheet(
     assignedCourt: Court?,
     initialCourt: Court?,
     initialField: String?,
+    bookings: List<StaffBookingItem>,
     onDismiss: () -> Unit,
     onConfirm: (courtId: String, fieldDetail: String, slot: String, name: String, phone: String, price: Int, deposit: Int, remaining: Int, paymentMethod: String) -> Unit,
 ) {
@@ -3256,18 +3171,44 @@ private fun WalkInBottomSheet(
         )
     }
 
+    val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
     val now = remember { LocalTime.now() }
     val dynamicSlots = remember(now) {
         val list = mutableListOf<String>()
-        val startH = now.hour.coerceIn(6, 22)
+        val startH = now.hour.coerceIn(6, 21)
         list.add(String.format("%02d:00 - %02d:30 (Đá ngay)", startH, (startH + 1).coerceAtMost(23)))
         list.add(String.format("%02d:30 - %02d:00", startH, (startH + 2).coerceAtMost(23)))
         val nextH = (startH + 1).coerceAtMost(21)
-        list.add(String.format("%02d:00 - %02d:30", nextH, nextH + 1))
-        list.add(String.format("%02d:30 - %02d:00", nextH, nextH + 2))
+        list.add(String.format("%02d:00 - %02d:30", nextH, (nextH + 1).coerceAtMost(23)))
+        list.add(String.format("%02d:30 - %02d:00", nextH, (nextH + 2).coerceAtMost(23)))
+        val thirdH = (startH + 2).coerceAtMost(21)
+        list.add(String.format("%02d:00 - %02d:30", thirdH, (thirdH + 1).coerceAtMost(23)))
         list.distinct()
     }
-    var selectedSlot by remember(dynamicSlots) { mutableStateOf(dynamicSlots.firstOrNull() ?: "18:00 - 19:30 (Đá ngay)") }
+
+    val slotConflicts = remember(dynamicSlots, selectedCourt, selectedField, bookings, todayStr) {
+        val cid = selectedCourt?.id ?: ""
+        dynamicSlots.associateWith { slot ->
+            bookings.firstOrNull { b ->
+                b.courtId == cid &&
+                    b.status.uppercase() in listOf("PAID", "DEPOSIT_PAID", "CHECKED_IN", "PENDING") &&
+                    (Regex("(\\d{2}/\\d{2}/\\d{4})").find(b.dateLabel)?.groupValues?.get(1) == todayStr) &&
+                    subFieldsOverlapLocal(selectedField, b.fieldDetail) &&
+                    timeRangesOverlapLocal(slot, b.timeRange)
+            }
+        }
+    }
+    val availableSlots = remember(dynamicSlots, slotConflicts) {
+        dynamicSlots.filter { slotConflicts[it] == null }
+    }
+    var selectedSlot by remember(dynamicSlots) {
+        mutableStateOf(availableSlots.firstOrNull() ?: "")
+    }
+    LaunchedEffect(availableSlots) {
+        if (selectedSlot !in availableSlots) {
+            selectedSlot = availableSlots.firstOrNull() ?: ""
+        }
+    }
 
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -3351,10 +3292,41 @@ private fun WalkInBottomSheet(
             Text("2. Khung giờ thuê:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 items(dynamicSlots) { slot ->
+                    val conflict = slotConflicts[slot]
+                    val isBooked = conflict != null
                     FilterChip(
-                        selected = selectedSlot == slot,
-                        onClick = { selectedSlot = slot },
-                        label = { Text(slot) }
+                        selected = !isBooked && selectedSlot == slot,
+                        enabled = !isBooked,
+                        onClick = { if (!isBooked) selectedSlot = slot },
+                        label = {
+                            Text(
+                                text = if (isBooked) "$slot · Đã đặt" else slot,
+                                fontSize = 12.sp,
+                                fontWeight = if (!isBooked && selectedSlot == slot) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.Primary,
+                            selectedLabelColor = Color.White,
+                            disabledContainerColor = Color(0xFFFEE2E2),
+                            disabledLabelColor = ProColors.Rose,
+                        ),
+                    )
+                }
+            }
+            if (availableSlots.isEmpty()) {
+                Surface(
+                    color = ProColors.RoseBg,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Tất cả khung giờ trên $selectedField đều đã có khách đặt. Vui lòng chọn sân con khác!",
+                        fontSize = 12.sp,
+                        color = ProColors.Rose,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -3406,13 +3378,16 @@ private fun WalkInBottomSheet(
             }
 
             EsPrimaryButton(
-                text = when (paymentOption) {
-                    "VietQR" -> "Hiện mã VietQR (${price.vnd()} đ)"
-                    "Trả sau" -> "Giao sân (Thu sau ${price.vnd()} đ)"
+                text = when {
+                    selectedSlot.isBlank() -> "Hết khung giờ trống trên sân này"
+                    paymentOption == "VietQR" -> "Hiện mã VietQR (${price.vnd()} đ)"
+                    paymentOption == "Trả sau" -> "Giao sân (Thu sau ${price.vnd()} đ)"
                     else -> "Thu Tiền mặt (${price.vnd()} đ) & Giao sân"
                 },
+                enabled = selectedSlot.isNotBlank() && slotConflicts[selectedSlot] == null,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
+                    if (selectedSlot.isBlank() || slotConflicts[selectedSlot] != null) return@EsPrimaryButton
                     val c = selectedCourt
                     onConfirm(
                         c?.id ?: "court_thanh_phat",
