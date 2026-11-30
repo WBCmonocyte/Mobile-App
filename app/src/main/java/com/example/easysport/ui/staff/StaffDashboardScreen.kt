@@ -565,6 +565,7 @@ fun StaffDashboardScreen(
             assignedCourt = assignedCourt,
             initialCourt = walkInPreselectedCourt,
             initialField = walkInPreselectedField,
+            bookings = bookings,
             onDismiss = { showWalkInSheet = false },
             onConfirm = { courtId, fieldDetail, slot, name, phone, price, deposit, remaining, paymentMethod ->
                 val createAction = {
@@ -3146,6 +3147,29 @@ private fun CheckOutBottomSheet(
     }
 }
 
+private fun subFieldsOverlapLocal(fieldA: String, fieldB: String): Boolean {
+    val a = fieldA.trim().lowercase()
+    val b = fieldB.trim().lowercase()
+    if (a.isEmpty() || b.isEmpty()) return true
+    return a == b || a.contains(b) || b.contains(a)
+}
+
+private fun timeRangesOverlapLocal(slotA: String, slotB: String): Boolean {
+    val fmt = DateTimeFormatter.ofPattern("HH:mm")
+    val tA = Regex("(\\d{2}:\\d{2})").findAll(slotA).mapNotNull {
+        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
+    }.toList()
+    val tB = Regex("(\\d{2}:\\d{2})").findAll(slotB).mapNotNull {
+        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
+    }.toList()
+    if (tA.size < 2 || tB.isEmpty()) return false
+    val aStart = tA.first()
+    val aEnd = tA.last()
+    val bStart = tB.first()
+    val bEnd = if (tB.size >= 2) tB.last() else bStart.plusHours(1)
+    return aStart.isBefore(bEnd) && aEnd.isAfter(bStart)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WalkInBottomSheet(
@@ -3153,6 +3177,7 @@ private fun WalkInBottomSheet(
     assignedCourt: Court?,
     initialCourt: Court?,
     initialField: String?,
+    bookings: List<StaffBookingItem>,
     onDismiss: () -> Unit,
     onConfirm: (courtId: String, fieldDetail: String, slot: String, name: String, phone: String, price: Int, deposit: Int, remaining: Int, paymentMethod: String) -> Unit,
 ) {
@@ -3170,18 +3195,44 @@ private fun WalkInBottomSheet(
         )
     }
 
+    val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
     val now = remember { LocalTime.now() }
     val dynamicSlots = remember(now) {
         val list = mutableListOf<String>()
-        val startH = now.hour.coerceIn(6, 22)
+        val startH = now.hour.coerceIn(6, 21)
         list.add(String.format("%02d:00 - %02d:30 (Đá ngay)", startH, (startH + 1).coerceAtMost(23)))
         list.add(String.format("%02d:30 - %02d:00", startH, (startH + 2).coerceAtMost(23)))
         val nextH = (startH + 1).coerceAtMost(21)
-        list.add(String.format("%02d:00 - %02d:30", nextH, nextH + 1))
-        list.add(String.format("%02d:30 - %02d:00", nextH, nextH + 2))
+        list.add(String.format("%02d:00 - %02d:30", nextH, (nextH + 1).coerceAtMost(23)))
+        list.add(String.format("%02d:30 - %02d:00", nextH, (nextH + 2).coerceAtMost(23)))
+        val thirdH = (startH + 2).coerceAtMost(21)
+        list.add(String.format("%02d:00 - %02d:30", thirdH, (thirdH + 1).coerceAtMost(23)))
         list.distinct()
     }
-    var selectedSlot by remember(dynamicSlots) { mutableStateOf(dynamicSlots.firstOrNull() ?: "18:00 - 19:30 (Đá ngay)") }
+
+    val slotConflicts = remember(dynamicSlots, selectedCourt, selectedField, bookings, todayStr) {
+        val cid = selectedCourt?.id ?: ""
+        dynamicSlots.associateWith { slot ->
+            bookings.firstOrNull { b ->
+                b.courtId == cid &&
+                    b.status.uppercase() in listOf("PAID", "DEPOSIT_PAID", "CHECKED_IN", "PENDING") &&
+                    (Regex("(\\d{2}/\\d{2}/\\d{4})").find(b.dateLabel)?.groupValues?.get(1) == todayStr) &&
+                    subFieldsOverlapLocal(selectedField, b.fieldDetail) &&
+                    timeRangesOverlapLocal(slot, b.timeRange)
+            }
+        }
+    }
+    val availableSlots = remember(dynamicSlots, slotConflicts) {
+        dynamicSlots.filter { slotConflicts[it] == null }
+    }
+    var selectedSlot by remember(dynamicSlots) {
+        mutableStateOf(availableSlots.firstOrNull() ?: "")
+    }
+    LaunchedEffect(availableSlots) {
+        if (selectedSlot !in availableSlots) {
+            selectedSlot = availableSlots.firstOrNull() ?: ""
+        }
+    }
 
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
@@ -3265,10 +3316,41 @@ private fun WalkInBottomSheet(
             Text("2. Khung giờ thuê:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                 items(dynamicSlots) { slot ->
+                    val conflict = slotConflicts[slot]
+                    val isBooked = conflict != null
                     FilterChip(
-                        selected = selectedSlot == slot,
-                        onClick = { selectedSlot = slot },
-                        label = { Text(slot) }
+                        selected = !isBooked && selectedSlot == slot,
+                        enabled = !isBooked,
+                        onClick = { if (!isBooked) selectedSlot = slot },
+                        label = {
+                            Text(
+                                text = if (isBooked) "$slot · Đã đặt" else slot,
+                                fontSize = 12.sp,
+                                fontWeight = if (!isBooked && selectedSlot == slot) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.Primary,
+                            selectedLabelColor = Color.White,
+                            disabledContainerColor = Color(0xFFFEE2E2),
+                            disabledLabelColor = ProColors.Rose,
+                        ),
+                    )
+                }
+            }
+            if (availableSlots.isEmpty()) {
+                Surface(
+                    color = ProColors.RoseBg,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "Tất cả khung giờ trên $selectedField đều đã có khách đặt. Vui lòng chọn sân con khác!",
+                        fontSize = 12.sp,
+                        color = ProColors.Rose,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -3320,13 +3402,16 @@ private fun WalkInBottomSheet(
             }
 
             EsPrimaryButton(
-                text = when (paymentOption) {
-                    "VietQR" -> "Hiện mã VietQR (${price.vnd()} đ)"
-                    "Trả sau" -> "Giao sân (Thu sau ${price.vnd()} đ)"
+                text = when {
+                    selectedSlot.isBlank() -> "Hết khung giờ trống trên sân này"
+                    paymentOption == "VietQR" -> "Hiện mã VietQR (${price.vnd()} đ)"
+                    paymentOption == "Trả sau" -> "Giao sân (Thu sau ${price.vnd()} đ)"
                     else -> "Thu Tiền mặt (${price.vnd()} đ) & Giao sân"
                 },
+                enabled = selectedSlot.isNotBlank() && slotConflicts[selectedSlot] == null,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
+                    if (selectedSlot.isBlank() || slotConflicts[selectedSlot] != null) return@EsPrimaryButton
                     val c = selectedCourt
                     onConfirm(
                         c?.id ?: "court_thanh_phat",
