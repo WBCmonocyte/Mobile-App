@@ -421,6 +421,26 @@ fun TournamentFormSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     var pickingDateFor by remember { mutableStateOf<String?>(null) } // "START" | "END"
+    var showCourtPicker by remember { mutableStateOf(false) }
+
+    val courtMatchesSport: (Court, String) -> Boolean = { c, code ->
+        val st = c.sportType.trim().lowercase()
+        when (code) {
+            "BADMINTON" -> st.contains("cầu lông") || st.contains("badminton")
+            "PICKLEBALL" -> st.contains("pickle")
+            "TENNIS" -> st.contains("tennis") || st.contains("quần vợt")
+            else -> st.contains("bóng đá") || st.contains("football")
+        }
+    }
+    val sportDisplayLabel = when (sportType) {
+        "BADMINTON" -> "Cầu lông"
+        "PICKLEBALL" -> "Pickleball"
+        "TENNIS" -> "Tennis"
+        else -> "Bóng đá"
+    }
+    val selectedCourtObj = remember(courts, selectedCourtId) {
+        courts.firstOrNull { it.id == selectedCourtId } ?: courts.firstOrNull()
+    }
 
     val dateDisplayFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
     val timeOptions = remember { listOf("07:00", "08:00", "09:00", "14:00", "16:00", "17:00", "18:00", "19:00", "21:00", "22:00") }
@@ -538,38 +558,51 @@ fun TournamentFormSheet(
                         }
 
                         Text("Cơ sở sân tổ chức *", fontSize = 12.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            courts.forEach { c ->
-                                val sel = selectedCourtId == c.id
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { selectedCourtId = c.id },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (sel) Color(0xFFEEF4FF) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.dp, if (sel) ProColors.Primary else ProColors.Border),
-                                ) {
-                                    Row(
-                                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.LocationOn,
-                                            contentDescription = null,
-                                            tint = if (sel) ProColors.Primary else ProColors.Muted,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(c.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Ink)
-                                            Text(c.address, fontSize = 11.5.sp, color = ProColors.SubInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        if (sel) {
-                                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
-                                        }
-                                    }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showCourtPicker = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFEEF4FF),
+                            border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.45f)),
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.LocationOn,
+                                    contentDescription = null,
+                                    tint = ProColors.Primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedCourtObj?.name ?: "Chọn cơ sở sân tổ chức",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        color = ProColors.Ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = selectedCourtObj?.let { "${it.sportType} · ${it.address}" }
+                                            ?: "Bấm để tìm & chọn chi nhánh (${courts.size} cơ sở)",
+                                        fontSize = 11.5.sp,
+                                        color = ProColors.SubInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Đổi",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ProColors.Primary,
+                                )
                             }
                         }
                     }
@@ -906,6 +939,119 @@ fun TournamentFormSheet(
                 }
             }
         }
+    }
+
+    // Dialog chọn cơ sở sân gọn nhẹ có tìm kiếm + lọc theo môn
+    if (showCourtPicker) {
+        var courtQuery by remember { mutableStateOf("") }
+        var filterBySport by remember(sportType) { mutableStateOf(true) }
+        val filteredCourts = remember(courts, courtQuery, filterBySport, sportType) {
+            val q = courtQuery.trim().lowercase()
+            courts.filter { c ->
+                val matchSport = !filterBySport || courtMatchesSport(c, sportType)
+                val matchQuery = q.isEmpty() ||
+                    c.name.lowercase().contains(q) ||
+                    c.address.lowercase().contains(q) ||
+                    c.sportType.lowercase().contains(q)
+                matchSport && matchQuery
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showCourtPicker = false },
+            containerColor = Color.White,
+            title = {
+                Text("Chọn cơ sở tổ chức", fontWeight = FontWeight.Bold, fontSize = 16.5.sp, color = ProColors.Ink)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = courtQuery,
+                        onValueChange = { courtQuery = it },
+                        placeholder = { Text("Tìm tên sân, địa chỉ...", fontSize = 13.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = filterBySport,
+                            onClick = { filterBySport = true },
+                            label = { Text("Đúng môn ($sportDisplayLabel)", fontSize = 11.5.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ProColors.Primary,
+                                selectedLabelColor = Color.White,
+                            ),
+                        )
+                        FilterChip(
+                            selected = !filterBySport,
+                            onClick = { filterBySport = false },
+                            label = { Text("Tất cả (${courts.size})", fontSize = 11.5.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ProColors.Primary,
+                                selectedLabelColor = Color.White,
+                            ),
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (filteredCourts.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "Không tìm thấy cơ sở phù hợp. Thử chuyển sang \"Tất cả\".",
+                                    fontSize = 12.5.sp,
+                                    color = ProColors.Muted,
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                )
+                            }
+                        } else {
+                            items(filteredCourts, key = { it.id }) { c ->
+                                val sel = selectedCourtId == c.id
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            selectedCourtId = c.id
+                                            showCourtPicker = false
+                                        },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (sel) Color(0xFFEEF4FF) else Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, if (sel) ProColors.Primary else ProColors.Border),
+                                ) {
+                                    Row(
+                                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.LocationOn,
+                                            contentDescription = null,
+                                            tint = if (sel) ProColors.Primary else ProColors.Muted,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(c.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Ink)
+                                            Text("${c.sportType} · ${c.address}", fontSize = 11.5.sp, color = ProColors.SubInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (sel) {
+                                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCourtPicker = false }) { Text("Đóng") }
+            },
+        )
     }
 
     // Material 3 DatePickerDialog thật cho Ngày bắt đầu / Ngày kết thúc
