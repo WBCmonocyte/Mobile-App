@@ -397,6 +397,7 @@ data class TournamentMatchItem(
     val homeScore: Int? = null,
     val awayScore: Int? = null,
     val status: String = "SCHEDULED", // SCHEDULED, FINISHED
+    val scheduledAt: String = "",
 )
 
 data class TournamentStandingRow(

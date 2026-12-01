@@ -39,17 +39,6 @@ import com.example.easysport.data.model.TournamentMatchItem
 import com.example.easysport.ui.staff.EmptyStateCard
 import kotlin.math.abs
 
-private val TeamPalette = listOf(
-    Color(0xFF2563EB),
-    Color(0xFF059669),
-    Color(0xFFD97706),
-    Color(0xFF7C3AED),
-    Color(0xFFDC2626),
-    Color(0xFF0891B2),
-    Color(0xFF4F46E5),
-    Color(0xFF0D9488),
-)
-
 @Composable
 private fun TeamMonogramBadge(
     teamName: String,
@@ -58,21 +47,24 @@ private fun TeamMonogramBadge(
 ) {
     val clean = teamName.trim()
     val initials = remember(clean) {
-        val parts = clean.split(" ").filter { it.isNotBlank() }
+        val rawParts = clean.split(" ").filter { it.isNotBlank() }
+        // Bỏ tiền tố chung như "FC", "CLB", "Đội" để chữ viết tắt có ý nghĩa (VD: "FC Sao Vàng" -> "SV")
+        val meaningful = rawParts.dropWhile {
+            it.equals("fc", ignoreCase = true) ||
+                it.equals("clb", ignoreCase = true) ||
+                it.equals("đội", ignoreCase = true)
+        }.ifEmpty { rawParts }
         when {
-            parts.size >= 2 -> "${parts.first().first()}${parts.last().first()}".uppercase()
-            clean.length >= 2 -> clean.take(2).uppercase()
-            clean.isNotEmpty() -> clean.uppercase()
+            meaningful.size >= 2 -> "${meaningful.first().first()}${meaningful.last().first()}".uppercase()
+            meaningful.size == 1 && meaningful[0].length >= 2 -> meaningful[0].take(2).uppercase()
+            meaningful.isNotEmpty() -> meaningful[0].uppercase()
             else -> "?"
         }
     }
-    val bg = remember(clean, muted) {
-        if (muted || clean.isEmpty() || clean.startsWith("Chờ") || clean.startsWith("Miễn")) {
-            Color(0xFFE2E8F0)
-        } else {
-            TeamPalette[abs(clean.hashCode()) % TeamPalette.size]
-        }
-    }
+    val isPlaceholder = clean.isEmpty() || clean.startsWith("Chờ") || clean.startsWith("Miễn")
+    val bg = if (muted || isPlaceholder) Color(0xFFF1F5F9) else ProColors.PrimarySoft
+    val fg = if (muted || isPlaceholder) ProColors.Muted else ProColors.Primary
+
     Box(
         modifier = Modifier
             .size(size)
@@ -82,7 +74,7 @@ private fun TeamMonogramBadge(
     ) {
         Text(
             text = initials,
-            color = if (bg == Color(0xFFE2E8F0)) ProColors.Muted else Color.White,
+            color = fg,
             fontSize = (size.value * 0.38f).sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
@@ -598,8 +590,8 @@ private fun KnockoutBracketTreeView(
     val finalMatch = remember(knockoutMatches) { knockoutMatches.firstOrNull { it.stage.equals("FINAL", ignoreCase = true) } }
     val thirdMatch = remember(knockoutMatches) { knockoutMatches.firstOrNull { it.stage.equals("THIRD_PLACE", ignoreCase = true) } }
 
-    val nodeWidth = 176.dp
-    val nodeHeight = 76.dp
+    val nodeWidth = 182.dp
+    val nodeHeight = 92.dp
     val baseGap = 14.dp
     val connectorWidth = 26.dp
 
@@ -795,6 +787,30 @@ private fun BracketMatchNode(
         shadowElevation = if (isFinal) 3.dp else 1.dp,
     ) {
         Column(Modifier.fillMaxSize()) {
+            if (match.scheduledAt.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ProColors.Surface)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = match.scheduledAt,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ProColors.SubInk,
+                    )
+                    Text(
+                        text = if (isFinished) "FT" else "Sắp đá",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isFinished) ProColors.Emerald else ProColors.Primary,
+                    )
+                }
+                HorizontalDivider(color = ProColors.Border, thickness = 0.6.dp)
+            }
             BracketTeamRow(
                 teamName = match.homeTeamName,
                 score = if (isFinished) match.homeScore else null,
@@ -911,14 +927,24 @@ private fun TournamentMatchCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(color = stageBg, shape = RoundedCornerShape(999.dp)) {
-                    Text(
-                        text = stageLabel,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = stageColor,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(color = stageBg, shape = RoundedCornerShape(999.dp)) {
+                        Text(
+                            text = stageLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = stageColor,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                    if (match.scheduledAt.isNotBlank()) {
+                        Text(
+                            text = match.scheduledAt,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ProColors.SubInk,
+                        )
+                    }
                 }
                 Text(
                     text = when {

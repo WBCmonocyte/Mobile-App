@@ -1612,6 +1612,7 @@ object StaffOwnerApiClient {
                 homeScore = if (m.isNull("homeScore")) null else m.optInt("homeScore"),
                 awayScore = if (m.isNull("awayScore")) null else m.optInt("awayScore"),
                 status = m.optString("status", "SCHEDULED"),
+                scheduledAt = m.optString("scheduledAt", ""),
             )
         }
         val standingsArr = o.optJSONArray("standings") ?: JSONArray()

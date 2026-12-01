@@ -10,11 +10,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 public class TournamentScheduleService {
+
+    private static final DateTimeFormatter MATCH_TIME_FMT = DateTimeFormatter.ofPattern("dd/MM · HH:mm");
 
     private final TournamentTeamRepository teamRepository;
     private final TournamentMatchRepository matchRepository;
@@ -85,6 +89,7 @@ public class TournamentScheduleService {
             created.addAll(buildKnockoutBracket(tournament.getId(), teams, orderCounter));
         }
 
+        assignMatchTimes(tournament, created, false);
         matchRepository.saveAll(created);
     }
 
@@ -176,6 +181,7 @@ public class TournamentScheduleService {
         int nextOrder = groupMatches.stream().mapToInt(TournamentMatch::getMatchOrder).max().orElse(0) + 1;
         int[] orderCounter = {nextOrder};
         List<TournamentMatch> knockoutMatches = buildKnockoutBracket(tournament.getId(), seeded, orderCounter);
+        assignMatchTimes(tournament, knockoutMatches, true);
         matchRepository.saveAll(knockoutMatches);
     }
 
@@ -255,6 +261,7 @@ public class TournamentScheduleService {
             mm.put("homeScore", m.getHomeScore());
             mm.put("awayScore", m.getAwayScore());
             mm.put("status", m.getStatus() != null ? m.getStatus() : "SCHEDULED");
+            mm.put("scheduledAt", m.getScheduledAt() != null ? m.getScheduledAt() : "");
             return mm;
         }).collect(Collectors.toList());
 
@@ -318,6 +325,45 @@ public class TournamentScheduleService {
     }
 
     // ==================== Private Scheduling Helpers ====================
+
+    private void assignMatchTimes(Tournament tournament, List<TournamentMatch> matches, boolean isPlayoffPhase) {
+        LocalDateTime start = tournament.getStartsAt() != null
+                ? tournament.getStartsAt()
+                : LocalDateTime.now().plusDays(1).withHour(8).withMinute(0);
+        LocalDateTime end = tournament.getEndsAt() != null
+                ? tournament.getEndsAt()
+                : start.plusHours(9);
+
+        // Nếu là vòng Playoffs của giải nhiều ngày -> đá ngày cuối (hoặc buổi chiều ngày tổ chức)
+        LocalDateTime baseTime;
+        if (isPlayoffPhase) {
+            if (end.toLocalDate().isAfter(start.toLocalDate())) {
+                baseTime = end.toLocalDate().atTime(14, 0);
+            } else {
+                baseTime = start.plusHours(4);
+            }
+        } else {
+            baseTime = start;
+        }
+
+        // Xếp mỗi lượt trận cách nhau 60 phút (2 trận đá song song 2 sân con cùng khung giờ)
+        for (int i = 0; i < matches.size(); i++) {
+            TournamentMatch m = matches.get(i);
+            LocalDateTime slotTime;
+            if ("FINAL".equalsIgnoreCase(m.getStage())) {
+                slotTime = baseTime.plusHours(Math.max(2, (matches.size() / 2)));
+            } else if ("THIRD_PLACE".equalsIgnoreCase(m.getStage())) {
+                slotTime = baseTime.plusHours(Math.max(1, (matches.size() / 2) - 1));
+            } else {
+                int slotIndex = i / 2;
+                slotTime = baseTime.plusHours(slotIndex);
+            }
+            if (slotTime.getHour() >= 22) {
+                slotTime = slotTime.toLocalDate().plusDays(1).atTime(8 + (i % 4), 0);
+            }
+            m.setScheduledAt(slotTime.format(MATCH_TIME_FMT));
+        }
+    }
 
     private List<TournamentMatch> generateRoundRobinMatches(
             String tournamentId,
