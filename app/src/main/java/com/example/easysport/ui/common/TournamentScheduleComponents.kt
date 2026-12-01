@@ -359,6 +359,8 @@ fun TournamentMatchesContent(
     var stageFilter by remember { mutableStateOf("ALL") }
     var showBracketTree by remember { mutableStateOf(true) }
     var editingMatch by remember { mutableStateOf<TournamentMatchItem?>(null) }
+    var confirmRegenerate by remember { mutableStateOf(false) }
+    var confirmAdvanceKnockout by remember { mutableStateOf(false) }
 
     val hasGroupMatches = remember(tournament.matches) {
         tournament.matches.any { it.stage.equals("GROUP", ignoreCase = true) }
@@ -397,7 +399,9 @@ fun TournamentMatchesContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        onClick = onGenerateSchedule,
+                        onClick = {
+                            if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
+                        },
                         modifier = Modifier.weight(1f).height(42.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
@@ -414,7 +418,9 @@ fun TournamentMatchesContent(
                     }
                     if (tournament.formatType.equals("GROUP_KNOCKOUT", ignoreCase = true) && hasGroupMatches && onAdvanceKnockout != null) {
                         OutlinedButton(
-                            onClick = onAdvanceKnockout,
+                            onClick = {
+                                if (!hasKnockoutMatches) onAdvanceKnockout() else confirmAdvanceKnockout = true
+                            },
                             modifier = Modifier.weight(1f).height(42.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, ProColors.Emerald),
@@ -573,6 +579,60 @@ fun TournamentMatchesContent(
             onSave = { hs, aScore ->
                 editingMatch = null
                 onUpdateScore(m.id, hs, aScore)
+            },
+        )
+    }
+
+    if (confirmRegenerate && onGenerateSchedule != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRegenerate = false },
+            containerColor = Color.White,
+            title = { Text("Bốc thăm & tạo lịch lại?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = ProColors.Ink) },
+            text = {
+                Text(
+                    "Toàn bộ lịch thi đấu và tỉ số đã nhập của giải này sẽ bị xóa để chia lại bảng & lịch mới (danh sách đội đăng ký vẫn được giữ nguyên).",
+                    fontSize = 13.sp,
+                    color = ProColors.SubInk,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmRegenerate = false
+                        onGenerateSchedule()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Rose),
+                ) { Text("Bốc thăm lại", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRegenerate = false }) { Text("Hủy") }
+            },
+        )
+    }
+
+    if (confirmAdvanceKnockout && onAdvanceKnockout != null) {
+        AlertDialog(
+            onDismissRequest = { confirmAdvanceKnockout = false },
+            containerColor = Color.White,
+            title = { Text("Cập nhật lại nhánh Playoffs?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = ProColors.Ink) },
+            text = {
+                Text(
+                    "Kết quả Vòng bảng vẫn giữ nguyên, nhưng các trận Bán kết / Chung kết hiện tại sẽ được tạo lại theo Top 2 mới nhất của BXH.",
+                    fontSize = 13.sp,
+                    color = ProColors.SubInk,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmAdvanceKnockout = false
+                        onAdvanceKnockout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) { Text("Cập nhật", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAdvanceKnockout = false }) { Text("Hủy") }
             },
         )
     }

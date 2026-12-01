@@ -328,9 +328,48 @@ fun OwnerTournamentsTab(
                             }
                         }
 
+                        if (t.championName.isNotBlank()) {
+                            Surface(
+                                color = Color(0xFFFFFBEB),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("🥇", fontSize = 14.sp)
+                                    Text(
+                                        text = "Vô địch: ${t.championName}",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFB45309),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        } else if (t.matches.isNotEmpty()) {
+                            val finishedCount = t.matches.count { it.status.equals("FINISHED", ignoreCase = true) }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Tiến độ thi đấu: $finishedCount/${t.matches.size} trận đã kết thúc",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ProColors.Primary,
+                                )
+                            }
+                        }
+
                         Button(
                             onClick = { managingTeamsTournamentId = t.id },
-                            modifier = Modifier.fillMaxWidth().height(38.dp),
+                            modifier = Modifier.fillMaxWidth().height(40.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFFEEF4FF),
@@ -341,7 +380,7 @@ fun OwnerTournamentsTab(
                             Icon(Icons.Rounded.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                "Quản lý danh sách đội (${t.registeredTeamsCount}/${t.maxTeams})",
+                                "Đội (${t.registeredTeamsCount}/${t.maxTeams}) · BXH & Lịch đấu",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -784,20 +823,47 @@ fun TournamentFormSheet(
                         }
 
                         Text("Số lượng đội tối đa", fontSize = 12.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(4, 8, 16, 32).forEach { count ->
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf(4, 6, 8, 12, 16)) { count ->
                                 val sel = maxTeams == count
                                 FilterChip(
                                     selected = sel,
                                     onClick = { maxTeams = count },
                                     label = { Text("$count đội", fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
-                                    modifier = Modifier.weight(1f),
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ProColors.Primary,
                                         selectedLabelColor = Color.White,
                                     ),
                                 )
                             }
+                        }
+
+                        val structureSummary = remember(formatType, maxTeams) {
+                            when (formatType) {
+                                "ROUND_ROBIN" -> {
+                                    val totalMatches = maxTeams * (maxTeams - 1) / 2
+                                    "1 bảng tổng · Mỗi đội đá ${maxTeams - 1} trận (tổng $totalMatches trận tính điểm)"
+                                }
+                                "GROUP_KNOCKOUT" -> when {
+                                    maxTeams >= 12 -> "4 bảng (A–D) · Top 2 mỗi bảng vào Tứ kết → Bán kết → Chung kết"
+                                    maxTeams >= 6 -> "2 bảng (A–B) · Top 2 mỗi bảng vào Bán kết → Tranh hạng 3 & Chung kết"
+                                    else -> "1 bảng vòng tròn · Top 4 vào Bán kết → Chung kết"
+                                }
+                                else -> "Loại trực tiếp · ${maxTeams - 1} trận (tự động đẩy đội thắng vào vòng sau)"
+                            }
+                        }
+                        Surface(
+                            color = Color(0xFFF0FDF4),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Cơ cấu dự kiến: $structureSummary",
+                                fontSize = 11.5.sp,
+                                color = ProColors.Emerald,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
                         }
                     }
                 }
@@ -844,11 +910,20 @@ fun TournamentFormSheet(
                                 ).forEach { (amt, lbl) ->
                                     item {
                                         AssistChip(
-                                            onClick = { entryFeeStr = amt.toString() },
+                                            onClick = { entryFeeStr = amt.toString(); errorMsg = null },
                                             label = { Text(lbl, fontSize = 11.5.sp) },
                                         )
                                     }
                                 }
+                            }
+                            val feeVal = entryFeeStr.toIntOrNull() ?: 0
+                            if (feeVal > 0) {
+                                Text(
+                                    text = "Tổng quỹ lệ phí dự kiến: ${vndLong(feeVal.toLong() * maxTeams)} đ ($maxTeams đội × ${vndInt(feeVal)} đ)",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ProColors.Primary,
+                                )
                             }
                         }
 
