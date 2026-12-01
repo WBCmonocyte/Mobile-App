@@ -749,6 +749,12 @@ fun SupplierFormDialog(
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var active by remember { mutableStateOf(initial?.active ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var submitted by remember { mutableStateOf(false) }
+
+    val nameInvalid = submitted && name.isBlank()
+    val phoneDigits = phone.filter(Char::isDigit)
+    val phoneInvalid = submitted && phone.isNotBlank() && phoneDigits.length !in 9..11
+    val emailInvalid = submitted && email.isNotBlank() && (!email.contains("@") || !email.contains("."))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -809,6 +815,10 @@ fun SupplierFormDialog(
                             onValueChange = { name = it; errorMsg = null },
                             label = { Text("Tên nhà cung cấp *") },
                             placeholder = { Text("VD: Đại lý Nước giải khát Hoàng Gia") },
+                            isError = nameInvalid,
+                            supportingText = if (nameInvalid) {
+                                { Text("Vui lòng nhập tên nhà cung cấp", color = ProColors.Rose) }
+                            } else null,
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -921,11 +931,21 @@ fun SupplierFormDialog(
                         )
                     }
                 }
+            }
 
-                if (errorMsg != null) {
-                    Surface(color = ProColors.RoseBg, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text(errorMsg!!, color = ProColors.Rose, fontSize = 12.5.sp, modifier = Modifier.padding(10.dp))
-                    }
+            if (errorMsg != null) {
+                Surface(
+                    color = ProColors.RoseBg,
+                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        errorMsg!!,
+                        color = ProColors.Rose,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
                 }
             }
 
@@ -944,8 +964,17 @@ fun SupplierFormDialog(
                 ) { Text("Hủy", fontWeight = FontWeight.SemiBold) }
                 Button(
                     onClick = {
+                        submitted = true
                         if (name.isBlank()) {
                             errorMsg = "Vui lòng nhập tên nhà cung cấp."
+                            return@Button
+                        }
+                        if (phone.isNotBlank() && phoneDigits.length !in 9..11) {
+                            errorMsg = "Số điện thoại liên hệ không hợp lệ (cần 9–11 chữ số)."
+                            return@Button
+                        }
+                        if (email.isNotBlank() && (!email.contains("@") || !email.contains("."))) {
+                            errorMsg = "Địa chỉ email không đúng định dạng."
                             return@Button
                         }
                         onSave(name.trim(), phone.trim(), email.trim(), address.trim(), category, notes.trim(), active)

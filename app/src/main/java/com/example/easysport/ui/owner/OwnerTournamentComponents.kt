@@ -427,6 +427,14 @@ fun TournamentFormSheet(
     var contactPhone by remember { mutableStateOf(initial?.contactPhone?.ifBlank { defaultContactPhone } ?: defaultContactPhone) }
     var description by remember { mutableStateOf(initial?.description ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var submitted by remember { mutableStateOf(false) }
+
+    val titleInvalid = submitted && title.isBlank()
+    val phoneDigits = contactPhone.filter(Char::isDigit)
+    val phoneInvalid = submitted && contactPhone.isNotBlank() && phoneDigits.length !in 9..11
+    val feeInvalid = submitted && !isFree && (entryFeeStr.toIntOrNull() ?: 0) <= 0
+    val timeInvalid = submitted && !LocalDateTime.of(endDate, LocalTime.parse(endTime))
+        .isAfter(LocalDateTime.of(startDate, LocalTime.parse(startTime)))
 
     var pickingDateFor by remember { mutableStateOf<String?>(null) } // "START" | "END"
     var showCourtPicker by remember { mutableStateOf(false) }
@@ -542,6 +550,10 @@ fun TournamentFormSheet(
                             onValueChange = { title = it; errorMsg = null },
                             label = { Text("Tên giải đấu *") },
                             placeholder = { Text("VD: Cúp Tứ Hùng Sân 7 Mùa Đông") },
+                            isError = titleInvalid,
+                            supportingText = if (titleInvalid) {
+                                { Text("Vui lòng nhập tên giải đấu", color = ProColors.Rose) }
+                            } else null,
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -804,8 +816,12 @@ fun TournamentFormSheet(
                         if (!isFree) {
                             OutlinedTextField(
                                 value = entryFeeStr,
-                                onValueChange = { entryFeeStr = it.filter(Char::isDigit) },
-                                label = { Text("Lệ phí mỗi đội (VNĐ)") },
+                                onValueChange = { entryFeeStr = it.filter(Char::isDigit); errorMsg = null },
+                                label = { Text("Lệ phí mỗi đội (VNĐ) *") },
+                                isError = feeInvalid,
+                                supportingText = if (feeInvalid) {
+                                    { Text("Nhập lệ phí > 0 hoặc bật Miễn phí", color = ProColors.Rose) }
+                                } else null,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -851,8 +867,12 @@ fun TournamentFormSheet(
 
                         OutlinedTextField(
                             value = contactPhone,
-                            onValueChange = { contactPhone = it },
+                            onValueChange = { contactPhone = it; errorMsg = null },
                             label = { Text("Hotline Ban tổ chức") },
+                            isError = phoneInvalid,
+                            supportingText = if (phoneInvalid) {
+                                { Text("Số điện thoại cần 9–11 chữ số", color = ProColors.Rose) }
+                            } else null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -870,21 +890,22 @@ fun TournamentFormSheet(
                         )
                     }
                 }
+            }
 
-                if (errorMsg != null) {
-                    Surface(
-                        color = ProColors.RoseBg,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            errorMsg!!,
-                            color = ProColors.Rose,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(10.dp),
-                        )
-                    }
+            // Sticky Error Banner (luôn hiển thị ngay trên nút bấm dù đang cuộn ở đâu)
+            if (errorMsg != null) {
+                Surface(
+                    color = ProColors.RoseBg,
+                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = errorMsg!!,
+                        color = ProColors.Rose,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
                 }
             }
 
@@ -906,6 +927,7 @@ fun TournamentFormSheet(
                 }
                 Button(
                     onClick = {
+                        submitted = true
                         if (title.isBlank()) {
                             errorMsg = "Vui lòng nhập tên giải đấu."
                             return@Button
@@ -921,6 +943,14 @@ fun TournamentFormSheet(
                             return@Button
                         }
                         val fee = if (isFree) 0 else (entryFeeStr.toIntOrNull() ?: 0)
+                        if (!isFree && fee <= 0) {
+                            errorMsg = "Vui lòng nhập lệ phí mỗi đội (> 0 đ) hoặc bật Miễn phí."
+                            return@Button
+                        }
+                        if (contactPhone.isNotBlank() && phoneDigits.length !in 9..11) {
+                            errorMsg = "Số hotline Ban tổ chức không hợp lệ (cần 9–11 chữ số)."
+                            return@Button
+                        }
                         onSave(
                             title.trim(),
                             selectedCourtId,
