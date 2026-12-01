@@ -1286,8 +1286,8 @@ private fun TournamentTeamsSheet(
                 ) {
                     listOf(
                         0 to "Đội (${tournament.teams.size})",
-                        1 to "BXH",
-                        2 to "Lịch & Tỉ số (${tournament.matches.size})",
+                        1 to "BXH & Nhánh",
+                        2 to "Lịch đấu (${tournament.matches.size})",
                     ).forEach { (idx, lbl) ->
                         val sel = activeTab == idx
                         Box(
@@ -1315,6 +1315,7 @@ private fun TournamentTeamsSheet(
             when (activeTab) {
                 1 -> TournamentStandingsContent(
                     tournament = tournament,
+                    onUpdateScore = onUpdateMatchScore,
                     modifier = Modifier.weight(1f),
                 )
                 2 -> TournamentMatchesContent(
