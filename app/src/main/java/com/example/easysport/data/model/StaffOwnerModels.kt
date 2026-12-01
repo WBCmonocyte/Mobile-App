@@ -380,7 +380,38 @@ data class TournamentTeamItem(
     val captainPhone: String = "",
     val feePaid: Boolean = false,
     val checkedIn: Boolean = false,
+    val groupName: String = "",
     val note: String = "",
+)
+
+data class TournamentMatchItem(
+    val id: String,
+    val stage: String, // GROUP, QUARTER, SEMI, THIRD_PLACE, FINAL
+    val groupName: String = "",
+    val roundNumber: Int = 1,
+    val matchOrder: Int = 1,
+    val homeTeamId: String = "",
+    val homeTeamName: String = "Chờ xác định",
+    val awayTeamId: String = "",
+    val awayTeamName: String = "Chờ xác định",
+    val homeScore: Int? = null,
+    val awayScore: Int? = null,
+    val status: String = "SCHEDULED", // SCHEDULED, FINISHED
+)
+
+data class TournamentStandingRow(
+    val groupName: String,
+    val rank: Int,
+    val teamId: String,
+    val teamName: String,
+    val played: Int = 0,
+    val won: Int = 0,
+    val drawn: Int = 0,
+    val lost: Int = 0,
+    val goalsFor: Int = 0,
+    val goalsAgainst: Int = 0,
+    val goalDiff: Int = 0,
+    val points: Int = 0,
 )
 
 data class OwnerTournamentItem(
@@ -404,6 +435,10 @@ data class OwnerTournamentItem(
     val paidTeamsCount: Int = 0,
     val collectedFee: Long = 0L,
     val teams: List<TournamentTeamItem> = emptyList(),
+    val matches: List<TournamentMatchItem> = emptyList(),
+    val standings: List<TournamentStandingRow> = emptyList(),
+    val championName: String = "",
+    val runnerUpName: String = "",
     val status: String = "UPCOMING", // UPCOMING, ONGOING, ENDED
     val isDemo: Boolean = false,
 )

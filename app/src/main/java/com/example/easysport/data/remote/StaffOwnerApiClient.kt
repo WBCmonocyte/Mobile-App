@@ -14,6 +14,8 @@ import com.example.easysport.data.model.OwnerRecurringSessionItem
 import com.example.easysport.data.model.OwnerStaffAccount
 import com.example.easysport.data.model.OwnerSupplierItem
 import com.example.easysport.data.model.OwnerTournamentItem
+import com.example.easysport.data.model.TournamentMatchItem
+import com.example.easysport.data.model.TournamentStandingRow
 import com.example.easysport.data.model.OwnerWeekSchedule
 import com.example.easysport.data.model.SupplierImportRecord
 import com.example.easysport.data.model.SupplierLinkedItem
@@ -1541,6 +1543,44 @@ object StaffOwnerApiClient {
         parseTournament(extractDataObject(code, text, "Không thể cập nhật check-in đội"))
     }
 
+    suspend fun ownerGenerateTournamentSchedule(tournamentId: String): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val (code, text) = send("POST", "${baseUrl()}/api/owner/tournaments/$tournamentId/generate-schedule", "{}")
+        parseTournament(extractDataObject(code, text, "Không thể bốc thăm & tạo lịch thi đấu"))
+    }
+
+    suspend fun ownerAdvanceTournamentKnockout(tournamentId: String): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val (code, text) = send("POST", "${baseUrl()}/api/owner/tournaments/$tournamentId/advance-knockout", "{}")
+        parseTournament(extractDataObject(code, text, "Không thể chốt vòng bảng"))
+    }
+
+    suspend fun ownerUpdateTournamentMatchScore(
+        tournamentId: String,
+        matchId: String,
+        homeScore: Int,
+        awayScore: Int,
+    ): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("homeScore", homeScore)
+            put("awayScore", awayScore)
+        }
+        val (code, text) = send("PATCH", "${baseUrl()}/api/owner/tournaments/$tournamentId/matches/$matchId/score", payload.toString())
+        parseTournament(extractDataObject(code, text, "Không thể cập nhật tỉ số trận đấu"))
+    }
+
+    suspend fun staffUpdateTournamentMatchScore(
+        tournamentId: String,
+        matchId: String,
+        homeScore: Int,
+        awayScore: Int,
+    ): OwnerTournamentItem = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("homeScore", homeScore)
+            put("awayScore", awayScore)
+        }
+        val (code, text) = send("PATCH", "${baseUrl()}/api/staff/tournaments/$tournamentId/matches/$matchId/score", payload.toString())
+        parseTournament(extractDataObject(code, text, "Không thể cập nhật tỉ số trận đấu"))
+    }
+
     private fun parseTournament(o: JSONObject): OwnerTournamentItem {
         val teamsArr = o.optJSONArray("teams") ?: JSONArray()
         val teams = List(teamsArr.length()) { idx ->
@@ -1552,7 +1592,44 @@ object StaffOwnerApiClient {
                 captainPhone = tm.optString("captainPhone", ""),
                 feePaid = tm.optBoolean("feePaid", false),
                 checkedIn = tm.optBoolean("checkedIn", false),
+                groupName = tm.optString("groupName", ""),
                 note = tm.optString("note", ""),
+            )
+        }
+        val matchesArr = o.optJSONArray("matches") ?: JSONArray()
+        val matches = List(matchesArr.length()) { idx ->
+            val m = matchesArr.getJSONObject(idx)
+            TournamentMatchItem(
+                id = m.optString("id"),
+                stage = m.optString("stage", "GROUP"),
+                groupName = m.optString("groupName", ""),
+                roundNumber = m.optInt("roundNumber", 1),
+                matchOrder = m.optInt("matchOrder", idx + 1),
+                homeTeamId = m.optString("homeTeamId", ""),
+                homeTeamName = m.optString("homeTeamName", "Chờ xác định"),
+                awayTeamId = m.optString("awayTeamId", ""),
+                awayTeamName = m.optString("awayTeamName", "Chờ xác định"),
+                homeScore = if (m.isNull("homeScore")) null else m.optInt("homeScore"),
+                awayScore = if (m.isNull("awayScore")) null else m.optInt("awayScore"),
+                status = m.optString("status", "SCHEDULED"),
+            )
+        }
+        val standingsArr = o.optJSONArray("standings") ?: JSONArray()
+        val standings = List(standingsArr.length()) { idx ->
+            val s = standingsArr.getJSONObject(idx)
+            TournamentStandingRow(
+                groupName = s.optString("groupName", "A"),
+                rank = s.optInt("rank", idx + 1),
+                teamId = s.optString("teamId", ""),
+                teamName = s.optString("teamName", ""),
+                played = s.optInt("played", 0),
+                won = s.optInt("won", 0),
+                drawn = s.optInt("drawn", 0),
+                lost = s.optInt("lost", 0),
+                goalsFor = s.optInt("goalsFor", 0),
+                goalsAgainst = s.optInt("goalsAgainst", 0),
+                goalDiff = s.optInt("goalDiff", 0),
+                points = s.optInt("points", 0),
             )
         }
         return OwnerTournamentItem(
@@ -1576,6 +1653,10 @@ object StaffOwnerApiClient {
             paidTeamsCount = o.optInt("paidTeamsCount", 0),
             collectedFee = o.optLong("collectedFee", 0L),
             teams = teams,
+            matches = matches,
+            standings = standings,
+            championName = o.optString("championName", ""),
+            runnerUpName = o.optString("runnerUpName", ""),
             status = o.optString("status", "UPCOMING"),
             isDemo = o.optBoolean("isDemo", false),
         )

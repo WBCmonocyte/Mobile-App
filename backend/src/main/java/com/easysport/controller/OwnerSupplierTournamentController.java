@@ -12,11 +12,13 @@ import com.easysport.repository.CourtRepository;
 import com.easysport.repository.InventoryItemRepository;
 import com.easysport.repository.InventoryTransactionRepository;
 import com.easysport.repository.SupplierRepository;
+import com.easysport.repository.TournamentMatchRepository;
 import com.easysport.repository.TournamentRepository;
 import com.easysport.repository.TournamentTeamRepository;
 import com.easysport.service.AuthService;
 import com.easysport.service.BookingRules;
 import com.easysport.service.NotificationService;
+import com.easysport.service.TournamentScheduleService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +52,12 @@ public class OwnerSupplierTournamentController {
 
     @Autowired(required = false)
     private NotificationService notificationService;
+
+    @Autowired(required = false)
+    private TournamentScheduleService tournamentScheduleService;
+
+    @Autowired(required = false)
+    private TournamentMatchRepository tournamentMatchRepository;
 
     public OwnerSupplierTournamentController(
             AuthService authService,
@@ -427,6 +435,7 @@ public class OwnerSupplierTournamentController {
             tmMap.put("captainPhone", tm.getCaptainPhone() != null ? tm.getCaptainPhone() : "");
             tmMap.put("feePaid", Boolean.TRUE.equals(tm.getFeePaid()));
             tmMap.put("checkedIn", Boolean.TRUE.equals(tm.getCheckedIn()));
+            tmMap.put("groupName", tm.getGroupName() != null ? tm.getGroupName() : "");
             tmMap.put("note", tm.getNote() != null ? tm.getNote() : "");
             return tmMap;
         }).collect(Collectors.toList());
@@ -452,6 +461,14 @@ public class OwnerSupplierTournamentController {
         m.put("paidTeamsCount", paidCount);
         m.put("collectedFee", collectedFee);
         m.put("teams", teamsJson);
+        if (tournamentScheduleService != null) {
+            m.putAll(tournamentScheduleService.buildSchedulePayload(t, teams));
+        } else {
+            m.put("matches", Collections.emptyList());
+            m.put("standings", Collections.emptyList());
+            m.put("championName", "");
+            m.put("runnerUpName", "");
+        }
         m.put("status", status);
         m.put("isDemo", Boolean.TRUE.equals(t.getIsDemo()));
         return m;
@@ -580,6 +597,9 @@ public class OwnerSupplierTournamentController {
         requireOwner(authHeader);
         Tournament t = tournamentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
+        if (tournamentMatchRepository != null) {
+            tournamentMatchRepository.deleteByTournamentId(id);
+        }
         tournamentTeamRepository.deleteByTournamentId(id);
         tournamentRepository.delete(t);
         return ResponseEntity.ok(ApiResponse.success("Đã xóa giải đấu", Map.of("id", id)));
@@ -643,6 +663,55 @@ public class OwnerSupplierTournamentController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
         tournamentTeamRepository.deleteById(teamId);
         return ResponseEntity.ok(ApiResponse.success("Đã xóa đội khỏi giải đấu", toTournamentMap(t, LocalDateTime.now(clock))));
+    }
+
+    @PostMapping("/tournaments/{id}/generate-schedule")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> generateSchedule(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id
+    ) {
+        requireOwner(authHeader);
+        Tournament t = tournamentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
+        if (tournamentScheduleService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chức năng lịch thi đấu chưa sẵn sàng.");
+        }
+        tournamentScheduleService.generateSchedule(t);
+        return ResponseEntity.ok(ApiResponse.success("Đã bốc thăm & tạo lịch thi đấu thành công", toTournamentMap(t, LocalDateTime.now(clock))));
+    }
+
+    @PostMapping("/tournaments/{id}/advance-knockout")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> advanceToKnockout(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id
+    ) {
+        requireOwner(authHeader);
+        Tournament t = tournamentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
+        if (tournamentScheduleService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chức năng lịch thi đấu chưa sẵn sàng.");
+        }
+        tournamentScheduleService.advanceToKnockout(t);
+        return ResponseEntity.ok(ApiResponse.success("Đã chốt vòng bảng & tạo nhánh loại trực tiếp", toTournamentMap(t, LocalDateTime.now(clock))));
+    }
+
+    @PatchMapping("/tournaments/{id}/matches/{matchId}/score")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateMatchScore(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id,
+            @PathVariable String matchId,
+            @RequestBody Map<String, Object> body
+    ) {
+        requireOwner(authHeader);
+        Tournament t = tournamentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
+        if (tournamentScheduleService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chức năng lịch thi đấu chưa sẵn sàng.");
+        }
+        int homeScore = parseInt(body.get("homeScore"), 0);
+        int awayScore = parseInt(body.get("awayScore"), 0);
+        tournamentScheduleService.updateMatchScore(id, matchId, homeScore, awayScore);
+        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật tỉ số trận đấu", toTournamentMap(t, LocalDateTime.now(clock))));
     }
 
     // =========================================================================

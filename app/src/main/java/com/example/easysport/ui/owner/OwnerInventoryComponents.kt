@@ -996,11 +996,16 @@ internal fun InventoryItemFormDialog(
     var sku by remember { mutableStateOf(existing?.sku ?: "") }
     var barcode by remember { mutableStateOf(existing?.barcode ?: "") }
     var supplierName by remember { mutableStateOf(existing?.supplierName ?: "") }
+    var submitted by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val imp = importPriceText.toIntOrNull() ?: 0
     val sell = sellPriceText.toIntOrNull() ?: 0
     val stk = stockText.toIntOrNull() ?: 0
     val minA = minAlertText.toIntOrNull() ?: 10
+    val nameInvalid = submitted && name.isBlank()
+    val unitInvalid = submitted && unit.isBlank()
+    val sellInvalid = submitted && sell <= 0
     val grossProfit = sell - imp
     val marginPct = if (sell > 0) ((grossProfit * 100.0) / sell).toInt() else 0
 
@@ -1076,9 +1081,13 @@ internal fun InventoryItemFormDialog(
                         }
                         OutlinedTextField(
                             value = name,
-                            onValueChange = { name = it },
+                            onValueChange = { name = it; errorMsg = null },
                             label = { Text("Tên mặt hàng *") },
                             placeholder = { Text("VD: Nước điện giải Revive Chanh Muối") },
+                            isError = nameInvalid,
+                            supportingText = if (nameInvalid) {
+                                { Text("Vui lòng nhập tên mặt hàng", color = ProColors.Rose) }
+                            } else null,
                             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -1227,6 +1236,22 @@ internal fun InventoryItemFormDialog(
                 }
             }
 
+            if (errorMsg != null) {
+                Surface(
+                    color = ProColors.RoseBg,
+                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        errorMsg!!,
+                        color = ProColors.Rose,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
+                }
+            }
+
             HorizontalDivider(color = ProColors.Border)
             Row(
                 Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1238,8 +1263,20 @@ internal fun InventoryItemFormDialog(
                     shape = RoundedCornerShape(12.dp),
                 ) { Text("Hủy", fontWeight = FontWeight.SemiBold) }
                 Button(
-                    enabled = name.trim().isNotEmpty() && unit.trim().isNotEmpty(),
                     onClick = {
+                        submitted = true
+                        if (name.isBlank()) {
+                            errorMsg = "Vui lòng nhập tên mặt hàng."
+                            return@Button
+                        }
+                        if (unit.isBlank()) {
+                            errorMsg = "Vui lòng nhập đơn vị tính (chai, lon, cái...)."
+                            return@Button
+                        }
+                        if (sell <= 0) {
+                            errorMsg = "Giá bán phải lớn hơn 0 đ."
+                            return@Button
+                        }
                         onSave(
                             selectedCourtId, name.trim(), category, unit.trim(),
                             imp, sell, stk, minA, sku.trim(), barcode.trim(), supplierName.trim()

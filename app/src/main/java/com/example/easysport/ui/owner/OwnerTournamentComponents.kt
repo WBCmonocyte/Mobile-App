@@ -44,6 +44,8 @@ import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProStatusDotPill
+import com.example.easysport.ui.common.TournamentMatchesContent
+import com.example.easysport.ui.common.TournamentStandingsContent
 import com.example.easysport.ui.staff.EmptyStateCard
 import java.time.Instant
 import java.time.LocalDate
@@ -97,6 +99,9 @@ fun OwnerTournamentsTab(
     onAddTeam: (tournamentId: String, teamName: String, captainName: String, captainPhone: String, feePaid: Boolean, note: String) -> Unit,
     onToggleTeamFee: (tournamentId: String, teamId: String) -> Unit,
     onDeleteTeam: (tournamentId: String, teamId: String) -> Unit,
+    onGenerateSchedule: (tournamentId: String) -> Unit = {},
+    onAdvanceKnockout: (tournamentId: String) -> Unit = {},
+    onUpdateMatchScore: (tournamentId: String, matchId: String, homeScore: Int, awayScore: Int) -> Unit = { _, _, _, _ -> },
 ) {
     var statusFilter by remember { mutableStateOf("ALL") }
     var managingTeamsTournamentId by remember { mutableStateOf<String?>(null) }
@@ -359,6 +364,9 @@ fun OwnerTournamentsTab(
             },
             onToggleFee = { teamId -> onToggleTeamFee(managingTournament.id, teamId) },
             onDeleteTeam = { teamId -> onDeleteTeam(managingTournament.id, teamId) },
+            onGenerateSchedule = { onGenerateSchedule(managingTournament.id) },
+            onAdvanceKnockout = { onAdvanceKnockout(managingTournament.id) },
+            onUpdateMatchScore = { mId, hs, aScore -> onUpdateMatchScore(managingTournament.id, mId, hs, aScore) },
         )
     }
 }
@@ -419,6 +427,14 @@ fun TournamentFormSheet(
     var contactPhone by remember { mutableStateOf(initial?.contactPhone?.ifBlank { defaultContactPhone } ?: defaultContactPhone) }
     var description by remember { mutableStateOf(initial?.description ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var submitted by remember { mutableStateOf(false) }
+
+    val titleInvalid = submitted && title.isBlank()
+    val phoneDigits = contactPhone.filter(Char::isDigit)
+    val phoneInvalid = submitted && contactPhone.isNotBlank() && phoneDigits.length !in 9..11
+    val feeInvalid = submitted && !isFree && (entryFeeStr.toIntOrNull() ?: 0) <= 0
+    val timeInvalid = submitted && !LocalDateTime.of(endDate, LocalTime.parse(endTime))
+        .isAfter(LocalDateTime.of(startDate, LocalTime.parse(startTime)))
 
     var pickingDateFor by remember { mutableStateOf<String?>(null) } // "START" | "END"
     var showCourtPicker by remember { mutableStateOf(false) }
@@ -534,6 +550,10 @@ fun TournamentFormSheet(
                             onValueChange = { title = it; errorMsg = null },
                             label = { Text("Tên giải đấu *") },
                             placeholder = { Text("VD: Cúp Tứ Hùng Sân 7 Mùa Đông") },
+                            isError = titleInvalid,
+                            supportingText = if (titleInvalid) {
+                                { Text("Vui lòng nhập tên giải đấu", color = ProColors.Rose) }
+                            } else null,
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -796,8 +816,12 @@ fun TournamentFormSheet(
                         if (!isFree) {
                             OutlinedTextField(
                                 value = entryFeeStr,
-                                onValueChange = { entryFeeStr = it.filter(Char::isDigit) },
-                                label = { Text("Lệ phí mỗi đội (VNĐ)") },
+                                onValueChange = { entryFeeStr = it.filter(Char::isDigit); errorMsg = null },
+                                label = { Text("Lệ phí mỗi đội (VNĐ) *") },
+                                isError = feeInvalid,
+                                supportingText = if (feeInvalid) {
+                                    { Text("Nhập lệ phí > 0 hoặc bật Miễn phí", color = ProColors.Rose) }
+                                } else null,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
@@ -843,8 +867,12 @@ fun TournamentFormSheet(
 
                         OutlinedTextField(
                             value = contactPhone,
-                            onValueChange = { contactPhone = it },
+                            onValueChange = { contactPhone = it; errorMsg = null },
                             label = { Text("Hotline Ban tổ chức") },
+                            isError = phoneInvalid,
+                            supportingText = if (phoneInvalid) {
+                                { Text("Số điện thoại cần 9–11 chữ số", color = ProColors.Rose) }
+                            } else null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
@@ -862,21 +890,22 @@ fun TournamentFormSheet(
                         )
                     }
                 }
+            }
 
-                if (errorMsg != null) {
-                    Surface(
-                        color = ProColors.RoseBg,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            errorMsg!!,
-                            color = ProColors.Rose,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(10.dp),
-                        )
-                    }
+            // Sticky Error Banner (luôn hiển thị ngay trên nút bấm dù đang cuộn ở đâu)
+            if (errorMsg != null) {
+                Surface(
+                    color = ProColors.RoseBg,
+                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = errorMsg!!,
+                        color = ProColors.Rose,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    )
                 }
             }
 
@@ -898,6 +927,7 @@ fun TournamentFormSheet(
                 }
                 Button(
                     onClick = {
+                        submitted = true
                         if (title.isBlank()) {
                             errorMsg = "Vui lòng nhập tên giải đấu."
                             return@Button
@@ -913,6 +943,14 @@ fun TournamentFormSheet(
                             return@Button
                         }
                         val fee = if (isFree) 0 else (entryFeeStr.toIntOrNull() ?: 0)
+                        if (!isFree && fee <= 0) {
+                            errorMsg = "Vui lòng nhập lệ phí mỗi đội (> 0 đ) hoặc bật Miễn phí."
+                            return@Button
+                        }
+                        if (contactPhone.isNotBlank() && phoneDigits.length !in 9..11) {
+                            errorMsg = "Số hotline Ban tổ chức không hợp lệ (cần 9–11 chữ số)."
+                            return@Button
+                        }
                         onSave(
                             title.trim(),
                             selectedCourtId,
@@ -1101,9 +1139,13 @@ private fun TournamentTeamsSheet(
     onAddTeam: (teamName: String, captainName: String, captainPhone: String, feePaid: Boolean, note: String) -> Unit,
     onToggleFee: (teamId: String) -> Unit,
     onDeleteTeam: (teamId: String) -> Unit,
+    onGenerateSchedule: () -> Unit,
+    onAdvanceKnockout: () -> Unit,
+    onUpdateMatchScore: (matchId: String, homeScore: Int, awayScore: Int) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showAddTeamDialog by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Đội, 1: BXH, 2: Lịch & Tỉ số
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1113,10 +1155,10 @@ private fun TournamentTeamsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.85f)
+                .fillMaxHeight(0.90f)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1124,26 +1166,78 @@ private fun TournamentTeamsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(tournament.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = ProColors.Ink)
+                    Text(tournament.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = ProColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         "${tournament.registeredTeamsCount}/${tournament.maxTeams} đội · ${formatLabel(tournament.formatType)}",
                         fontSize = 12.5.sp,
                         color = ProColors.SubInk,
                     )
                 }
-                Button(
-                    onClick = { showAddTeamDialog = true },
-                    enabled = tournament.registeredTeamsCount < tournament.maxTeams,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Thêm đội", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (activeTab == 0) {
+                    Button(
+                        onClick = { showAddTeamDialog = true },
+                        enabled = tournament.registeredTeamsCount < tournament.maxTeams,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Thêm đội", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
+            // 3-tab switcher: Đội | BXH | Lịch & Tỉ số
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ProColors.Surface)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(
+                    0 to "Đội (${tournament.teams.size})",
+                    1 to "BXH",
+                    2 to "Lịch & Tỉ số (${tournament.matches.size})",
+                ).forEach { (idx, lbl) ->
+                    val sel = activeTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) ProColors.Primary else Color.Transparent)
+                            .clickable { activeTab = idx }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = lbl,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            color = if (sel) Color.White else ProColors.SubInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            when (activeTab) {
+                1 -> TournamentStandingsContent(
+                    tournament = tournament,
+                    modifier = Modifier.weight(1f),
+                )
+                2 -> TournamentMatchesContent(
+                    tournament = tournament,
+                    canManageSchedule = true,
+                    onGenerateSchedule = onGenerateSchedule,
+                    onAdvanceKnockout = onAdvanceKnockout,
+                    onUpdateScore = onUpdateMatchScore,
+                    modifier = Modifier.weight(1f),
+                )
+                else -> {
             if (tournament.entryFee > 0) {
                 Surface(
                     color = Color(0xFFEEF4FF),
@@ -1202,7 +1296,20 @@ private fun TournamentTeamsSheet(
                                     Text("${idx + 1}", fontWeight = FontWeight.Bold, color = ProColors.Primary, fontSize = 13.sp)
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(team.teamName, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(team.teamName, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+                                        if (team.groupName.isNotBlank()) {
+                                            Surface(color = ProColors.PrimarySoft, shape = RoundedCornerShape(6.dp)) {
+                                                Text(
+                                                    "Bảng ${team.groupName}",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = ProColors.Primary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     val cap = listOfNotNull(
                                         team.captainName.takeIf { it.isNotBlank() }?.let { "ĐT: $it" },
                                         team.captainPhone.takeIf { it.isNotBlank() },
@@ -1229,6 +1336,8 @@ private fun TournamentTeamsSheet(
                             }
                         }
                     }
+                }
+            }
                 }
             }
         }

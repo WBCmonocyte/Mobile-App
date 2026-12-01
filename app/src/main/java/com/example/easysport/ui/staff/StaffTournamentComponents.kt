@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,6 +39,8 @@ import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProStatusDotPill
+import com.example.easysport.ui.common.TournamentMatchesContent
+import com.example.easysport.ui.common.TournamentStandingsContent
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -73,6 +76,7 @@ fun StaffTournamentsTab(
     onRegisterTeam: (tournamentId: String, teamName: String, captainName: String, captainPhone: String, feePaid: Boolean, note: String) -> Unit,
     onToggleFee: (tournamentId: String, teamId: String) -> Unit,
     onToggleCheckIn: (tournamentId: String, teamId: String) -> Unit,
+    onUpdateMatchScore: (tournamentId: String, matchId: String, homeScore: Int, awayScore: Int) -> Unit = { _, _, _, _ -> },
 ) {
     val context = LocalContext.current
     var statusFilter by remember { mutableStateOf("ALL") }
@@ -275,6 +279,7 @@ fun StaffTournamentsTab(
             },
             onToggleFee = { teamId -> onToggleFee(activeTour.id, teamId) },
             onToggleCheckIn = { teamId -> onToggleCheckIn(activeTour.id, teamId) },
+            onUpdateMatchScore = { mId, hs, aScore -> onUpdateMatchScore(activeTour.id, mId, hs, aScore) },
         )
     }
 }
@@ -287,9 +292,11 @@ private fun StaffTournamentTeamsSheet(
     onRegisterTeam: (teamName: String, captainName: String, captainPhone: String, feePaid: Boolean, note: String) -> Unit,
     onToggleFee: (teamId: String) -> Unit,
     onToggleCheckIn: (teamId: String) -> Unit,
+    onUpdateMatchScore: (matchId: String, homeScore: Int, awayScore: Int) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showAddDialog by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0: Đội, 1: BXH, 2: Lịch & Tỉ số
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -299,10 +306,10 @@ private fun StaffTournamentTeamsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.86f)
+                .fillMaxHeight(0.90f)
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -310,26 +317,76 @@ private fun StaffTournamentTeamsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(tournament.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = ProColors.Ink)
+                    Text(tournament.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = ProColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         "${tournament.registeredTeamsCount}/${tournament.maxTeams} đội · Check-in: ${tournament.teams.count { it.checkedIn }}",
                         fontSize = 12.5.sp,
                         color = ProColors.SubInk,
                     )
                 }
-                Button(
-                    onClick = { showAddDialog = true },
-                    enabled = tournament.registeredTeamsCount < tournament.maxTeams && tournament.status != "ENDED",
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Ghi danh đội", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (activeTab == 0) {
+                    Button(
+                        onClick = { showAddDialog = true },
+                        enabled = tournament.registeredTeamsCount < tournament.maxTeams && tournament.status != "ENDED",
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Ghi danh đội", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
+            // 3-tab switcher: Đội | BXH | Lịch & Tỉ số
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ProColors.Surface)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(
+                    0 to "Đội (${tournament.teams.size})",
+                    1 to "BXH",
+                    2 to "Lịch & Tỉ số (${tournament.matches.size})",
+                ).forEach { (idx, lbl) ->
+                    val sel = activeTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (sel) ProColors.Primary else Color.Transparent)
+                            .clickable { activeTab = idx }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = lbl,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                            color = if (sel) Color.White else ProColors.SubInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            when (activeTab) {
+                1 -> TournamentStandingsContent(
+                    tournament = tournament,
+                    modifier = Modifier.weight(1f),
+                )
+                2 -> TournamentMatchesContent(
+                    tournament = tournament,
+                    canManageSchedule = false,
+                    onUpdateScore = onUpdateMatchScore,
+                    modifier = Modifier.weight(1f),
+                )
+                else -> {
             if (tournament.entryFee > 0) {
                 Surface(color = Color(0xFFEEF4FF), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -409,6 +466,8 @@ private fun StaffTournamentTeamsSheet(
                             }
                         }
                     }
+                }
+            }
                 }
             }
         }

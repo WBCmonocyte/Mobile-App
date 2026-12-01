@@ -29,6 +29,9 @@ public class TournamentTeam {
     @Column(name = "checked_in")
     private Boolean checkedIn = false;
 
+    @Column(name = "group_name", length = 20)
+    private String groupName;
+
     @Column(length = 300)
     private String note;
 
@@ -68,6 +71,9 @@ public class TournamentTeam {
 
     public Boolean getCheckedIn() { return checkedIn; }
     public void setCheckedIn(Boolean checkedIn) { this.checkedIn = checkedIn; }
+
+    public String getGroupName() { return groupName; }
+    public void setGroupName(String groupName) { this.groupName = groupName; }
 
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }

@@ -536,6 +536,18 @@ fun StaffDashboardScreen(
                                 }
                         }
                     },
+                    onUpdateMatchScore = { tourId, matchId, hs, aScore ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.staffUpdateTournamentMatchScore(tourId, matchId, hs, aScore) }
+                                .onSuccess { updated ->
+                                    staffTournaments = staffTournaments.map { if (it.id == updated.id) updated else it }
+                                    Toast.makeText(context, "Đã lưu tỉ số trận đấu", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không cập nhật được tỉ số", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
                 )
                 }
             }

@@ -551,6 +551,42 @@ fun OwnerDashboardScreen(
                                 }
                         }
                     },
+                    onGenerateSchedule = { tourId ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.ownerGenerateTournamentSchedule(tourId) }
+                                .onSuccess { updated ->
+                                    tournaments = tournaments.map { if (it.id == updated.id) updated else it }
+                                    Toast.makeText(context, "Đã bốc thăm & tạo lịch thi đấu", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không thể tạo lịch thi đấu", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
+                    onAdvanceKnockout = { tourId ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.ownerAdvanceTournamentKnockout(tourId) }
+                                .onSuccess { updated ->
+                                    tournaments = tournaments.map { if (it.id == updated.id) updated else it }
+                                    Toast.makeText(context, "Đã chốt vòng bảng & lên nhánh Knockout", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Chưa thể chốt vòng bảng", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
+                    onUpdateMatchScore = { tourId, matchId, hs, aScore ->
+                        scope.launch {
+                            runCatching { StaffOwnerApiClient.ownerUpdateTournamentMatchScore(tourId, matchId, hs, aScore) }
+                                .onSuccess { updated ->
+                                    tournaments = tournaments.map { if (it.id == updated.id) updated else it }
+                                    Toast.makeText(context, "Đã lưu tỉ số trận đấu", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không cập nhật được tỉ số", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
                 )
                 }
             }
