@@ -39,17 +39,6 @@ import com.example.easysport.data.model.TournamentMatchItem
 import com.example.easysport.ui.staff.EmptyStateCard
 import kotlin.math.abs
 
-private val TeamPalette = listOf(
-    Color(0xFF2563EB),
-    Color(0xFF059669),
-    Color(0xFFD97706),
-    Color(0xFF7C3AED),
-    Color(0xFFDC2626),
-    Color(0xFF0891B2),
-    Color(0xFF4F46E5),
-    Color(0xFF0D9488),
-)
-
 @Composable
 private fun TeamMonogramBadge(
     teamName: String,
@@ -58,21 +47,24 @@ private fun TeamMonogramBadge(
 ) {
     val clean = teamName.trim()
     val initials = remember(clean) {
-        val parts = clean.split(" ").filter { it.isNotBlank() }
+        val rawParts = clean.split(" ").filter { it.isNotBlank() }
+        // Bỏ tiền tố chung như "FC", "CLB", "Đội" để chữ viết tắt có ý nghĩa (VD: "FC Sao Vàng" -> "SV")
+        val meaningful = rawParts.dropWhile {
+            it.equals("fc", ignoreCase = true) ||
+                it.equals("clb", ignoreCase = true) ||
+                it.equals("đội", ignoreCase = true)
+        }.ifEmpty { rawParts }
         when {
-            parts.size >= 2 -> "${parts.first().first()}${parts.last().first()}".uppercase()
-            clean.length >= 2 -> clean.take(2).uppercase()
-            clean.isNotEmpty() -> clean.uppercase()
+            meaningful.size >= 2 -> "${meaningful.first().first()}${meaningful.last().first()}".uppercase()
+            meaningful.size == 1 && meaningful[0].length >= 2 -> meaningful[0].take(2).uppercase()
+            meaningful.isNotEmpty() -> meaningful[0].uppercase()
             else -> "?"
         }
     }
-    val bg = remember(clean, muted) {
-        if (muted || clean.isEmpty() || clean.startsWith("Chờ") || clean.startsWith("Miễn")) {
-            Color(0xFFE2E8F0)
-        } else {
-            TeamPalette[abs(clean.hashCode()) % TeamPalette.size]
-        }
-    }
+    val isPlaceholder = clean.isEmpty() || clean.startsWith("Chờ") || clean.startsWith("Miễn")
+    val bg = if (muted || isPlaceholder) Color(0xFFF1F5F9) else ProColors.PrimarySoft
+    val fg = if (muted || isPlaceholder) ProColors.Muted else ProColors.Primary
+
     Box(
         modifier = Modifier
             .size(size)
@@ -82,7 +74,7 @@ private fun TeamMonogramBadge(
     ) {
         Text(
             text = initials,
-            color = if (bg == Color(0xFFE2E8F0)) ProColors.Muted else Color.White,
+            color = fg,
             fontSize = (size.value * 0.38f).sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
@@ -206,11 +198,17 @@ fun TournamentChampionBanner(
 @Composable
 fun TournamentStandingsContent(
     tournament: OwnerTournamentItem,
+    onUpdateScore: ((matchId: String, homeScore: Int, awayScore: Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val grouped = remember(tournament.standings) {
         tournament.standings.groupBy { it.groupName.ifBlank { "A" } }
     }
+    val knockoutMatches = remember(tournament.matches) {
+        tournament.matches.filter { !it.stage.equals("GROUP", ignoreCase = true) }
+    }
+    val hasKnockoutMatches = knockoutMatches.isNotEmpty()
+    var editingMatch by remember { mutableStateOf<TournamentMatchItem?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -222,15 +220,46 @@ fun TournamentStandingsContent(
                 TournamentChampionBanner(tournament = tournament)
             }
         }
-        if (grouped.isEmpty()) {
+
+        // 1. SƠ ĐỒ NHÁNH ĐẤU PLAYOFFS / KNOCKOUT (ngay trong tab BXH & Nhánh giống HLTV / LoL Esports)
+        if (hasKnockoutMatches) {
+            item {
+                ProCard {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                                Text("Nhánh đấu Playoffs", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = ProColors.Ink)
+                            }
+                            Text(
+                                text = "Vuốt ngang · Bấm nhập tỉ số",
+                                fontSize = 10.5.sp,
+                                color = ProColors.Muted,
+                            )
+                        }
+                        KnockoutBracketTreeView(
+                            knockoutMatches = knockoutMatches,
+                            onMatchClick = { m ->
+                                if (onUpdateScore != null && m.homeTeamId.isNotBlank() && m.awayTeamId.isNotBlank()) {
+                                    editingMatch = m
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. BẢNG XẾP HẠNG VÒNG BẢNG (hoặc BXH tổng)
+        if (grouped.isEmpty() && !hasKnockoutMatches) {
             item {
                 EmptyStateCard(
-                    title = "Chưa có bảng xếp hạng",
-                    subtitle = if (tournament.formatType == "KNOCKOUT") {
-                        "Thể thức Loại trực tiếp không dùng bảng điểm — xem sơ đồ nhánh đấu tại tab Lịch & Tỉ số."
-                    } else {
-                        "Hãy bấm \"Bốc thăm & Tạo lịch\" ở tab Lịch & Tỉ số để chia bảng và bắt đầu tính điểm."
-                    },
+                    title = "Chưa có bảng xếp hạng & nhánh đấu",
+                    subtitle = "Chuyển sang tab \"Lịch đấu\" và bấm \"Bốc thăm & Tạo lịch\" để chia bảng, tạo nhánh và bắt đầu tính điểm.",
                 )
             }
         } else {
@@ -245,7 +274,7 @@ fun TournamentStandingsContent(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = if (grouped.size == 1 && !isGroupKnockout) "Bảng xếp hạng tổng" else "Bảng $groupName",
+                                    text = if (grouped.size == 1 && !isGroupKnockout) "Bảng xếp hạng tổng" else "Vòng bảng · Bảng $groupName",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.5.sp,
                                     color = ProColors.Ink,
@@ -338,7 +367,6 @@ fun TournamentStandingsContent(
                                         textAlign = TextAlign.Center,
                                     )
                                 }
-                                // Đường phân tách ranh giới Playoffs (giống HLTV / LoL Esports)
                                 if (isGroupKnockout && idx == 1 && rows.size > 2) {
                                     HorizontalDivider(
                                         color = ProColors.Emerald.copy(alpha = 0.4f),
@@ -353,6 +381,18 @@ fun TournamentStandingsContent(
             }
         }
     }
+
+    if (editingMatch != null && onUpdateScore != null) {
+        val m = editingMatch!!
+        MatchScoreDialog(
+            match = m,
+            onDismiss = { editingMatch = null },
+            onSave = { hs, aScore ->
+                editingMatch = null
+                onUpdateScore(m.id, hs, aScore)
+            },
+        )
+    }
 }
 
 @Composable
@@ -365,8 +405,9 @@ fun TournamentMatchesContent(
     modifier: Modifier = Modifier,
 ) {
     var stageFilter by remember { mutableStateOf("ALL") }
-    var showBracketTree by remember { mutableStateOf(true) }
     var editingMatch by remember { mutableStateOf<TournamentMatchItem?>(null) }
+    var confirmRegenerate by remember { mutableStateOf(false) }
+    var confirmAdvanceKnockout by remember { mutableStateOf(false) }
 
     val hasGroupMatches = remember(tournament.matches) {
         tournament.matches.any { it.stage.equals("GROUP", ignoreCase = true) }
@@ -405,7 +446,9 @@ fun TournamentMatchesContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        onClick = onGenerateSchedule,
+                        onClick = {
+                            if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
+                        },
                         modifier = Modifier.weight(1f).height(42.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
@@ -422,7 +465,9 @@ fun TournamentMatchesContent(
                     }
                     if (tournament.formatType.equals("GROUP_KNOCKOUT", ignoreCase = true) && hasGroupMatches && onAdvanceKnockout != null) {
                         OutlinedButton(
-                            onClick = onAdvanceKnockout,
+                            onClick = {
+                                if (!hasKnockoutMatches) onAdvanceKnockout() else confirmAdvanceKnockout = true
+                            },
                             modifier = Modifier.weight(1f).height(42.dp),
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, ProColors.Emerald),
@@ -467,75 +512,6 @@ fun TournamentMatchesContent(
             }
         }
 
-        // SƠ ĐỒ CÂY NHÁNH ĐẤU TRỰC QUAN KIỂU HLTV / LIQUIPEDIA
-        if (hasKnockoutMatches && (stageFilter == "ALL" || stageFilter == "KNOCKOUT")) {
-            item {
-                ProCard {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.AccountTree, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
-                                Text("Sơ đồ nhánh đấu (Playoffs)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = ProColors.Surface,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { showBracketTree = !showBracketTree },
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        if (showBracketTree) Icons.Rounded.FormatListBulleted else Icons.Rounded.AccountTree,
-                                        contentDescription = null,
-                                        tint = ProColors.Primary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = if (showBracketTree) "Dạng thẻ" else "Cây nhánh",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = ProColors.Primary,
-                                    )
-                                }
-                            }
-                        }
-
-                        if (showBracketTree) {
-                            Text(
-                                text = "Vuốt ngang để xem toàn bộ nhánh · Chạm trận đấu để nhập tỉ số",
-                                fontSize = 11.sp,
-                                color = ProColors.Muted,
-                            )
-                            KnockoutBracketTreeView(
-                                knockoutMatches = knockoutMatches,
-                                onMatchClick = { m ->
-                                    if (m.homeTeamId.isNotBlank() && m.awayTeamId.isNotBlank()) {
-                                        editingMatch = m
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        val listMatches = if (showBracketTree && hasKnockoutMatches && (stageFilter == "ALL" || stageFilter == "KNOCKOUT")) {
-            // Khi đang xem dạng cây nhánh thì chỉ liệt kê thêm các trận Vòng bảng ở dưới (tránh lặp lại trận Knockout)
-            filteredMatches.filter { it.stage.equals("GROUP", ignoreCase = true) }
-        } else {
-            filteredMatches
-        }
-
         if (tournament.matches.isEmpty()) {
             item {
                 EmptyStateCard(
@@ -547,19 +523,8 @@ fun TournamentMatchesContent(
                     },
                 )
             }
-        } else if (listMatches.isNotEmpty()) {
-            if (hasGroupMatches && (stageFilter == "ALL" || distinctGroups.contains(stageFilter))) {
-                item {
-                    Text(
-                        text = if (stageFilter == "ALL") "Lịch thi đấu Vòng bảng" else "Các trận Bảng $stageFilter",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        color = ProColors.SubInk,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-            items(listMatches, key = { it.id }) { match ->
+        } else if (filteredMatches.isNotEmpty()) {
+            items(filteredMatches, key = { it.id }) { match ->
                 TournamentMatchCard(
                     match = match,
                     onClick = {
@@ -582,6 +547,60 @@ fun TournamentMatchesContent(
             },
         )
     }
+
+    if (confirmRegenerate && onGenerateSchedule != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRegenerate = false },
+            containerColor = Color.White,
+            title = { Text("Bốc thăm & tạo lịch lại?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = ProColors.Ink) },
+            text = {
+                Text(
+                    "Toàn bộ lịch thi đấu và tỉ số đã nhập của giải này sẽ bị xóa để chia lại bảng & lịch mới (danh sách đội đăng ký vẫn được giữ nguyên).",
+                    fontSize = 13.sp,
+                    color = ProColors.SubInk,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmRegenerate = false
+                        onGenerateSchedule()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Rose),
+                ) { Text("Bốc thăm lại", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRegenerate = false }) { Text("Hủy") }
+            },
+        )
+    }
+
+    if (confirmAdvanceKnockout && onAdvanceKnockout != null) {
+        AlertDialog(
+            onDismissRequest = { confirmAdvanceKnockout = false },
+            containerColor = Color.White,
+            title = { Text("Cập nhật lại nhánh Playoffs?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = ProColors.Ink) },
+            text = {
+                Text(
+                    "Kết quả Vòng bảng vẫn giữ nguyên, nhưng các trận Bán kết / Chung kết hiện tại sẽ được tạo lại theo Top 2 mới nhất của BXH.",
+                    fontSize = 13.sp,
+                    color = ProColors.SubInk,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmAdvanceKnockout = false
+                        onAdvanceKnockout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) { Text("Cập nhật", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAdvanceKnockout = false }) { Text("Hủy") }
+            },
+        )
+    }
 }
 
 /**
@@ -598,8 +617,8 @@ private fun KnockoutBracketTreeView(
     val finalMatch = remember(knockoutMatches) { knockoutMatches.firstOrNull { it.stage.equals("FINAL", ignoreCase = true) } }
     val thirdMatch = remember(knockoutMatches) { knockoutMatches.firstOrNull { it.stage.equals("THIRD_PLACE", ignoreCase = true) } }
 
-    val nodeWidth = 176.dp
-    val nodeHeight = 76.dp
+    val nodeWidth = 182.dp
+    val nodeHeight = 92.dp
     val baseGap = 14.dp
     val connectorWidth = 26.dp
 
@@ -610,87 +629,84 @@ private fun KnockoutBracketTreeView(
         else -> nodeHeight + 16.dp
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // CỘT 1: TỨ KẾT (nếu có)
-        if (quarters.isNotEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BracketColumnHeader("TỨ KẾT", ProColors.Sky, ProColors.SkyBg)
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier.height(totalBracketHeight),
-                    verticalArrangement = Arrangement.spacedBy(baseGap),
-                ) {
-                    quarters.forEach { m ->
-                        BracketMatchNode(
-                            match = m,
-                            width = nodeWidth,
-                            height = nodeHeight,
-                            onClick = { onMatchClick(m) },
-                        )
-                    }
-                }
-            }
-            if (semis.isNotEmpty()) {
-                Column {
-                    Spacer(Modifier.height(30.dp))
-                    BracketConnectorColumn(
-                        pairCount = 2,
-                        totalHeight = totalBracketHeight,
-                        width = connectorWidth,
-                    )
-                }
-            }
-        }
-
-        // CỘT 2: BÁN KẾT (nếu có)
-        if (semis.isNotEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BracketColumnHeader("BÁN KẾT", Color(0xFF4F46E5), Color(0xFFEEF2FF))
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier.height(totalBracketHeight),
-                    verticalArrangement = Arrangement.SpaceAround,
-                ) {
-                    semis.forEach { m ->
-                        BracketMatchNode(
-                            match = m,
-                            width = nodeWidth,
-                            height = nodeHeight,
-                            onClick = { onMatchClick(m) },
-                        )
-                    }
-                }
-            }
-            if (finalMatch != null) {
-                Column {
-                    Spacer(Modifier.height(30.dp))
-                    BracketConnectorColumn(
-                        pairCount = 1,
-                        totalHeight = totalBracketHeight,
-                        width = connectorWidth,
-                    )
-                }
-            }
-        }
-
-        // CỘT 3: CHUNG KẾT & TRANH HẠNG 3
-        if (finalMatch != null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BracketColumnHeader("CHUNG KẾT", Color(0xFFB45309), Color(0xFFFEF3C7))
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier.height(totalBracketHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // CỘT 1: TỨ KẾT (nếu có)
+            if (quarters.isNotEmpty()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BracketColumnHeader("TỨ KẾT", ProColors.Sky, ProColors.SkyBg)
+                    Spacer(Modifier.height(8.dp))
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.height(totalBracketHeight),
+                        verticalArrangement = Arrangement.spacedBy(baseGap),
+                    ) {
+                        quarters.forEach { m ->
+                            BracketMatchNode(
+                                match = m,
+                                width = nodeWidth,
+                                height = nodeHeight,
+                                onClick = { onMatchClick(m) },
+                            )
+                        }
+                    }
+                }
+                if (semis.isNotEmpty()) {
+                    Column {
+                        Spacer(Modifier.height(30.dp))
+                        BracketConnectorColumn(
+                            pairCount = 2,
+                            totalHeight = totalBracketHeight,
+                            width = connectorWidth,
+                        )
+                    }
+                }
+            }
+
+            // CỘT 2: BÁN KẾT (nếu có)
+            if (semis.isNotEmpty()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BracketColumnHeader("BÁN KẾT", Color(0xFF4F46E5), Color(0xFFEEF2FF))
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier.height(totalBracketHeight),
+                        verticalArrangement = Arrangement.SpaceAround,
+                    ) {
+                        semis.forEach { m ->
+                            BracketMatchNode(
+                                match = m,
+                                width = nodeWidth,
+                                height = nodeHeight,
+                                onClick = { onMatchClick(m) },
+                            )
+                        }
+                    }
+                }
+                if (finalMatch != null) {
+                    Column {
+                        Spacer(Modifier.height(30.dp))
+                        BracketConnectorColumn(
+                            pairCount = 1,
+                            totalHeight = totalBracketHeight,
+                            width = connectorWidth,
+                        )
+                    }
+                }
+            }
+
+            // CỘT 3: CHUNG KẾT (căn giữa chuẩn xác với nhánh Bán kết)
+            if (finalMatch != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BracketColumnHeader("CHUNG KẾT", Color(0xFFB45309), Color(0xFFFEF3C7))
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier.height(totalBracketHeight),
+                        contentAlignment = Alignment.Center,
                     ) {
                         BracketMatchNode(
                             match = finalMatch,
@@ -699,28 +715,20 @@ private fun KnockoutBracketTreeView(
                             isFinal = true,
                             onClick = { onMatchClick(finalMatch) },
                         )
-                        if (thirdMatch != null) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "TRANH HẠNG 3",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = ProColors.Muted,
-                                    letterSpacing = 0.5.sp,
-                                )
-                                BracketMatchNode(
-                                    match = thirdMatch,
-                                    width = nodeWidth,
-                                    height = nodeHeight,
-                                    onClick = { onMatchClick(thirdMatch) },
-                                )
-                            }
-                        }
                     }
                 }
+            }
+        }
+
+        // Trận Tranh hạng 3 đặt gọn bên dưới nhánh chính (không bao giờ bị cắt chữ)
+        if (thirdMatch != null) {
+            HorizontalDivider(color = ProColors.Border)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BracketColumnHeader("TRANH HẠNG 3", ProColors.Amber, ProColors.AmberBg)
+                TournamentMatchCard(
+                    match = thirdMatch,
+                    onClick = { onMatchClick(thirdMatch) },
+                )
             }
         }
     }
@@ -795,6 +803,30 @@ private fun BracketMatchNode(
         shadowElevation = if (isFinal) 3.dp else 1.dp,
     ) {
         Column(Modifier.fillMaxSize()) {
+            if (match.scheduledAt.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ProColors.Surface)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = match.scheduledAt,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ProColors.SubInk,
+                    )
+                    Text(
+                        text = if (isFinished) "FT" else "Sắp đá",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isFinished) ProColors.Emerald else ProColors.Primary,
+                    )
+                }
+                HorizontalDivider(color = ProColors.Border, thickness = 0.6.dp)
+            }
             BracketTeamRow(
                 teamName = match.homeTeamName,
                 score = if (isFinished) match.homeScore else null,
@@ -911,14 +943,24 @@ private fun TournamentMatchCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(color = stageBg, shape = RoundedCornerShape(999.dp)) {
-                    Text(
-                        text = stageLabel,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = stageColor,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(color = stageBg, shape = RoundedCornerShape(999.dp)) {
+                        Text(
+                            text = stageLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = stageColor,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                    if (match.scheduledAt.isNotBlank()) {
+                        Text(
+                            text = match.scheduledAt,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ProColors.SubInk,
+                        )
+                    }
                 }
                 Text(
                     text = when {

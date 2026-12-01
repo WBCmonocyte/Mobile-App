@@ -47,6 +47,9 @@ public class TournamentMatch {
     @Column(nullable = false, length = 20)
     private String status = "SCHEDULED"; // SCHEDULED, FINISHED
 
+    @Column(name = "scheduled_at", length = 40)
+    private String scheduledAt; // VD: "05/12 · 08:00"
+
     @Column(name = "next_match_id", length = 50)
     private String nextMatchId;
 
@@ -102,6 +105,9 @@ public class TournamentMatch {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getScheduledAt() { return scheduledAt; }
+    public void setScheduledAt(String scheduledAt) { this.scheduledAt = scheduledAt; }
 
     public String getNextMatchId() { return nextMatchId; }
     public void setNextMatchId(String nextMatchId) { this.nextMatchId = nextMatchId; }
