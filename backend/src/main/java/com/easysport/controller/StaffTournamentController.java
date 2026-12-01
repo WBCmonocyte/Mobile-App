@@ -8,6 +8,8 @@ import com.easysport.repository.TournamentRepository;
 import com.easysport.repository.TournamentTeamRepository;
 import com.easysport.service.AuthService;
 import com.easysport.service.BookingRules;
+import com.easysport.service.TournamentScheduleService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -37,6 +39,9 @@ public class StaffTournamentController {
     private final TournamentRepository tournamentRepository;
     private final TournamentTeamRepository tournamentTeamRepository;
     private final Clock clock;
+
+    @Autowired(required = false)
+    private TournamentScheduleService tournamentScheduleService;
 
     public StaffTournamentController(
             AuthService authService,
@@ -91,6 +96,7 @@ public class StaffTournamentController {
             tmMap.put("captainPhone", tm.getCaptainPhone() != null ? tm.getCaptainPhone() : "");
             tmMap.put("feePaid", Boolean.TRUE.equals(tm.getFeePaid()));
             tmMap.put("checkedIn", Boolean.TRUE.equals(tm.getCheckedIn()));
+            tmMap.put("groupName", tm.getGroupName() != null ? tm.getGroupName() : "");
             tmMap.put("note", tm.getNote() != null ? tm.getNote() : "");
             return tmMap;
         }).collect(Collectors.toList());
@@ -116,6 +122,14 @@ public class StaffTournamentController {
         m.put("paidTeamsCount", paidCount);
         m.put("collectedFee", collectedFee);
         m.put("teams", teamsJson);
+        if (tournamentScheduleService != null) {
+            m.putAll(tournamentScheduleService.buildSchedulePayload(t, teams));
+        } else {
+            m.put("matches", Collections.emptyList());
+            m.put("standings", Collections.emptyList());
+            m.put("championName", "");
+            m.put("runnerUpName", "");
+        }
         m.put("status", status);
         m.put("isDemo", Boolean.TRUE.equals(t.getIsDemo()));
         return m;
@@ -195,5 +209,24 @@ public class StaffTournamentController {
         team.setCheckedIn(!Boolean.TRUE.equals(team.getCheckedIn()));
         tournamentTeamRepository.save(team);
         return ResponseEntity.ok(ApiResponse.success("Đã cập nhật điểm danh đội", toTournamentMap(t, LocalDateTime.now(clock))));
+    }
+
+    @PatchMapping("/{id}/matches/{matchId}/score")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateMatchScoreAtCounter(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id,
+            @PathVariable String matchId,
+            @RequestBody Map<String, Object> body
+    ) {
+        requireStaffOrOwner(authHeader);
+        Tournament t = tournamentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
+        if (tournamentScheduleService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chức năng lịch thi đấu chưa sẵn sàng.");
+        }
+        int homeScore = body.get("homeScore") instanceof Number n ? n.intValue() : 0;
+        int awayScore = body.get("awayScore") instanceof Number n ? n.intValue() : 0;
+        tournamentScheduleService.updateMatchScore(id, matchId, homeScore, awayScore);
+        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật tỉ số trận đấu", toTournamentMap(t, LocalDateTime.now(clock))));
     }
 }
