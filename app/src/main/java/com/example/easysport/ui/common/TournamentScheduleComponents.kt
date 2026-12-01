@@ -503,9 +503,11 @@ fun TournamentMatchesContent(
 
                         if (showBracketTree) {
                             Text(
-                                text = "Vuốt ngang để xem toàn bộ nhánh · Chạm trận đấu để nhập tỉ số",
+                                text = "Vuốt ngang xem nhánh · Bấm vào trận để nhập tỉ số",
                                 fontSize = 11.sp,
                                 color = ProColors.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             KnockoutBracketTreeView(
                                 knockoutMatches = knockoutMatches,
@@ -602,87 +604,84 @@ private fun KnockoutBracketTreeView(
         else -> nodeHeight + 16.dp
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // CỘT 1: TỨ KẾT (nếu có)
-        if (quarters.isNotEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BracketColumnHeader("TỨ KẾT", ProColors.Sky, ProColors.SkyBg)
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier.height(totalBracketHeight),
-                    verticalArrangement = Arrangement.spacedBy(baseGap),
-                ) {
-                    quarters.forEach { m ->
-                        BracketMatchNode(
-                            match = m,
-                            width = nodeWidth,
-                            height = nodeHeight,
-                            onClick = { onMatchClick(m) },
-                        )
-                    }
-                }
-            }
-            if (semis.isNotEmpty()) {
-                Column {
-                    Spacer(Modifier.height(30.dp))
-                    BracketConnectorColumn(
-                        pairCount = 2,
-                        totalHeight = totalBracketHeight,
-                        width = connectorWidth,
-                    )
-                }
-            }
-        }
-
-        // CỘT 2: BÁN KẾT (nếu có)
-        if (semis.isNotEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BracketColumnHeader("BÁN KẾT", Color(0xFF4F46E5), Color(0xFFEEF2FF))
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier.height(totalBracketHeight),
-                    verticalArrangement = Arrangement.SpaceAround,
-                ) {
-                    semis.forEach { m ->
-                        BracketMatchNode(
-                            match = m,
-                            width = nodeWidth,
-                            height = nodeHeight,
-                            onClick = { onMatchClick(m) },
-                        )
-                    }
-                }
-            }
-            if (finalMatch != null) {
-                Column {
-                    Spacer(Modifier.height(30.dp))
-                    BracketConnectorColumn(
-                        pairCount = 1,
-                        totalHeight = totalBracketHeight,
-                        width = connectorWidth,
-                    )
-                }
-            }
-        }
-
-        // CỘT 3: CHUNG KẾT & TRANH HẠNG 3
-        if (finalMatch != null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BracketColumnHeader("CHUNG KẾT", Color(0xFFB45309), Color(0xFFFEF3C7))
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier.height(totalBracketHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // CỘT 1: TỨ KẾT (nếu có)
+            if (quarters.isNotEmpty()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BracketColumnHeader("TỨ KẾT", ProColors.Sky, ProColors.SkyBg)
+                    Spacer(Modifier.height(8.dp))
                     Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.height(totalBracketHeight),
+                        verticalArrangement = Arrangement.spacedBy(baseGap),
+                    ) {
+                        quarters.forEach { m ->
+                            BracketMatchNode(
+                                match = m,
+                                width = nodeWidth,
+                                height = nodeHeight,
+                                onClick = { onMatchClick(m) },
+                            )
+                        }
+                    }
+                }
+                if (semis.isNotEmpty()) {
+                    Column {
+                        Spacer(Modifier.height(30.dp))
+                        BracketConnectorColumn(
+                            pairCount = 2,
+                            totalHeight = totalBracketHeight,
+                            width = connectorWidth,
+                        )
+                    }
+                }
+            }
+
+            // CỘT 2: BÁN KẾT (nếu có)
+            if (semis.isNotEmpty()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BracketColumnHeader("BÁN KẾT", Color(0xFF4F46E5), Color(0xFFEEF2FF))
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier.height(totalBracketHeight),
+                        verticalArrangement = Arrangement.SpaceAround,
+                    ) {
+                        semis.forEach { m ->
+                            BracketMatchNode(
+                                match = m,
+                                width = nodeWidth,
+                                height = nodeHeight,
+                                onClick = { onMatchClick(m) },
+                            )
+                        }
+                    }
+                }
+                if (finalMatch != null) {
+                    Column {
+                        Spacer(Modifier.height(30.dp))
+                        BracketConnectorColumn(
+                            pairCount = 1,
+                            totalHeight = totalBracketHeight,
+                            width = connectorWidth,
+                        )
+                    }
+                }
+            }
+
+            // CỘT 3: CHUNG KẾT (căn giữa chuẩn xác với nhánh Bán kết)
+            if (finalMatch != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BracketColumnHeader("CHUNG KẾT", Color(0xFFB45309), Color(0xFFFEF3C7))
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier.height(totalBracketHeight),
+                        contentAlignment = Alignment.Center,
                     ) {
                         BracketMatchNode(
                             match = finalMatch,
@@ -691,28 +690,20 @@ private fun KnockoutBracketTreeView(
                             isFinal = true,
                             onClick = { onMatchClick(finalMatch) },
                         )
-                        if (thirdMatch != null) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "TRANH HẠNG 3",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = ProColors.Muted,
-                                    letterSpacing = 0.5.sp,
-                                )
-                                BracketMatchNode(
-                                    match = thirdMatch,
-                                    width = nodeWidth,
-                                    height = nodeHeight,
-                                    onClick = { onMatchClick(thirdMatch) },
-                                )
-                            }
-                        }
                     }
                 }
+            }
+        }
+
+        // Trận Tranh hạng 3 đặt gọn bên dưới nhánh chính (không bao giờ bị cắt chữ)
+        if (thirdMatch != null) {
+            HorizontalDivider(color = ProColors.Border)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BracketColumnHeader("TRANH HẠNG 3", ProColors.Amber, ProColors.AmberBg)
+                TournamentMatchCard(
+                    match = thirdMatch,
+                    onClick = { onMatchClick(thirdMatch) },
+                )
             }
         }
     }

@@ -535,7 +535,15 @@ fun TournamentFormSheet(
                                 val active = sportType == code
                                 FilterChip(
                                     selected = active,
-                                    onClick = { sportType = code },
+                                    onClick = {
+                                        sportType = code
+                                        val currentObj = courts.firstOrNull { it.id == selectedCourtId }
+                                        if (currentObj == null || !courtMatchesSport(currentObj, code)) {
+                                            courts.firstOrNull { courtMatchesSport(it, code) }?.let {
+                                                selectedCourtId = it.id
+                                            }
+                                        }
+                                    },
                                     label = { Text(lbl, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ProColors.Primary,
@@ -1189,37 +1197,42 @@ private fun TournamentTeamsSheet(
             }
 
             // 3-tab switcher: Đội | BXH | Lịch & Tỉ số
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(ProColors.Surface)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, ProColors.Border),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                listOf(
-                    0 to "Đội (${tournament.teams.size})",
-                    1 to "BXH",
-                    2 to "Lịch & Tỉ số (${tournament.matches.size})",
-                ).forEach { (idx, lbl) ->
-                    val sel = activeTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (sel) ProColors.Primary else Color.Transparent)
-                            .clickable { activeTab = idx }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = lbl,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                            color = if (sel) Color.White else ProColors.SubInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    listOf(
+                        0 to "Đội (${tournament.teams.size})",
+                        1 to "BXH",
+                        2 to "Lịch & Tỉ số (${tournament.matches.size})",
+                    ).forEach { (idx, lbl) ->
+                        val sel = activeTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (sel) ProColors.Primary else Color.Transparent)
+                                .clickable { activeTab = idx }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = lbl,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (sel) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (sel) Color.White else ProColors.SubInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }

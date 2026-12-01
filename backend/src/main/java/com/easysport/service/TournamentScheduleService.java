@@ -587,9 +587,9 @@ public class TournamentScheduleService {
         }
         for (List<StandingCalc> rows : grouped.values()) {
             rows.sort(Comparator
-                    .comparingInt((StandingCalc r) -> r.points).reversed()
-                    .thenComparingInt(r -> (r.goalsFor - r.goalsAgainst)).reversed()
-                    .thenComparingInt(r -> r.goalsFor).reversed()
+                    .comparingInt((StandingCalc r) -> -r.points)
+                    .thenComparingInt(r -> -(r.goalsFor - r.goalsAgainst))
+                    .thenComparingInt(r -> -r.goalsFor)
                     .thenComparing(r -> r.teamName));
         }
         return grouped;
