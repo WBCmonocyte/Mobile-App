@@ -11,9 +11,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,13 +77,17 @@ private data class DonutSlice(
     val color: Color,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OwnerAnalyticsScreen(
     overview: OwnerOverviewData?,
     inventoryStats: OwnerInventoryStatsData?,
     inventoryItems: List<InventoryItemModel>,
     selectedPeriod: String,
+    customStartDate: String? = null,
+    customEndDate: String? = null,
     onSelectPeriod: (String) -> Unit,
+    onSelectCustomRange: (startIso: String, endIso: String) -> Unit = { _, _ -> },
     selectedBranchId: String?,
     onSelectBranch: (String?) -> Unit,
     onQuickReorder: (InventoryItemModel, Int) -> Unit,
@@ -94,11 +103,26 @@ internal fun OwnerAnalyticsScreen(
     var reportSection by remember { mutableStateOf("OVERVIEW") } // OVERVIEW | BRANCHES | INVENTORY
     var showAllBranches by remember { mutableStateOf(false) }
     var invStatsFocus by remember { mutableStateOf("ALL") } // ALL | CATEGORY | TOP | BRANCH | REORDER
+    var showDateRangeDialog by remember { mutableStateOf(false) }
+
+    val shortFmt = remember { DateTimeFormatter.ofPattern("dd/MM") }
+    val fullFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+    val customRangeLabel = remember(customStartDate, customEndDate) {
+        val s = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val e = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        when {
+            s != null && e != null -> "${s.format(shortFmt)} - ${e.format(shortFmt)}"
+            s != null -> "Từ ${s.format(fullFmt)}"
+            e != null -> "Đến ${e.format(fullFmt)}"
+            else -> "Tùy chọn ngày"
+        }
+    }
 
     val periodLabel = when (selectedPeriod) {
         "TODAY" -> "Hôm nay"
         "WEEK" -> "Tuần này"
         "MONTH" -> "Tháng này"
+        "CUSTOM" -> customRangeLabel
         else -> "Tất cả thời gian"
     }
 
@@ -110,7 +134,7 @@ internal fun OwnerAnalyticsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Period Filter Bar
+        // 1. Period Filter Bar + Custom Date Range Picker Chip
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val periods = listOf(
@@ -129,6 +153,32 @@ internal fun OwnerAnalyticsScreen(
                                 label,
                                 fontSize = 12.5.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.Primary,
+                            selectedLabelColor = Color.White,
+                        ),
+                    )
+                }
+                item {
+                    val customActive = selectedPeriod == "CUSTOM"
+                    FilterChip(
+                        selected = customActive,
+                        onClick = { showDateRangeDialog = true },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.DateRange,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = if (customActive) Color.White else ProColors.Primary,
+                            )
+                        },
+                        label = {
+                            Text(
+                                if (customActive) customRangeLabel else "Chọn khoảng ngày",
+                                fontSize = 12.5.sp,
+                                fontWeight = if (customActive) FontWeight.Bold else FontWeight.SemiBold,
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -219,7 +269,7 @@ internal fun OwnerAnalyticsScreen(
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AnalyticsMiniKpiCard(
-                                icon = Icons.Rounded.ReceiptLong,
+                                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 iconTint = ProColors.Primary,
                                 iconBg = ProColors.PrimarySoft,
                                 title = "Giá trị TB / đơn",
@@ -265,26 +315,16 @@ internal fun OwnerAnalyticsScreen(
                 val totalAllBranchRev = sortedBranches.sumOf { it.revenue }.coerceAtLeast(1L)
 
                 item {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProSectionHeader("Hiệu quả theo chi nhánh")
-                        if (activeBranches.isNotEmpty() && activeBranches.size < sortedBranches.size) {
-                            TextButton(
-                                onClick = { showAllBranches = !showAllBranches },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = if (showAllBranches) "Chỉ hiện có doanh thu (${activeBranches.size})" else "Xem tất cả (${sortedBranches.size})",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ProColors.Primary,
-                                )
-                            }
-                        }
-                    }
+                    val hasHiddenBranches = activeBranches.isNotEmpty() && activeBranches.size < sortedBranches.size
+                    ProSectionHeader(
+                        title = "Hiệu quả theo chi nhánh",
+                        actionText = if (hasHiddenBranches) {
+                            if (showAllBranches) "Chỉ có doanh thu (${activeBranches.size})" else "Tất cả (${sortedBranches.size})"
+                        } else null,
+                        onAction = if (hasHiddenBranches) {
+                            { showAllBranches = !showAllBranches }
+                        } else null,
+                    )
                 }
 
                 if (displayedBranches.isEmpty()) {
@@ -748,16 +788,11 @@ internal fun OwnerAnalyticsScreen(
                 if (invStatsFocus == "ALL" || invStatsFocus == "REORDER") {
                     if (suggestions.isNotEmpty()) {
                         item {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ProSectionHeader("Gợi ý nhập hàng (${suggestions.size})")
-                                TextButton(onClick = onGoToInventory) {
-                                    Text("Mở Kho hàng →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ProColors.Primary)
-                                }
-                            }
+                            ProSectionHeader(
+                                title = "Gợi ý nhập hàng (${suggestions.size})",
+                                actionText = "Mở Kho hàng →",
+                                onAction = onGoToInventory,
+                            )
                         }
                         items(suggestions, key = { "an_sug_${it.itemId}" }) { sug ->
                             val matchedItem = inventoryItems.firstOrNull { it.id == sug.itemId }
@@ -803,6 +838,76 @@ internal fun OwnerAnalyticsScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showDateRangeDialog) {
+        val initialStartMs = remember(customStartDate) {
+            val d = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: LocalDate.now().minusDays(6)
+            d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val initialEndMs = remember(customEndDate) {
+            val d = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: LocalDate.now()
+            d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val rangeState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = initialStartMs,
+            initialSelectedEndDateMillis = initialEndMs,
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDateRangeDialog = false },
+            confirmButton = {
+                TextButton(
+                    enabled = rangeState.selectedStartDateMillis != null,
+                    onClick = {
+                        val sMs = rangeState.selectedStartDateMillis ?: return@TextButton
+                        val eMs = rangeState.selectedEndDateMillis ?: sMs
+                        val sDate = Instant.ofEpochMilli(sMs).atZone(ZoneOffset.UTC).toLocalDate()
+                        val eDate = Instant.ofEpochMilli(eMs).atZone(ZoneOffset.UTC).toLocalDate()
+                        showDateRangeDialog = false
+                        onSelectCustomRange(sDate.toString(), eDate.toString())
+                    },
+                ) {
+                    Text("Áp dụng", fontWeight = FontWeight.Bold, color = ProColors.Primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDateRangeDialog = false }) {
+                    Text("Hủy")
+                }
+            },
+        ) {
+            DateRangePicker(
+                state = rangeState,
+                modifier = Modifier.height(480.dp),
+                title = {
+                    Text(
+                        "Chọn khoảng thời gian thống kê",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ProColors.Ink,
+                        modifier = Modifier.padding(start = 20.dp, top = 14.dp, end = 16.dp),
+                    )
+                },
+                headline = {
+                    val sText = rangeState.selectedStartDateMillis?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(fullFmt)
+                    } ?: "Từ ngày"
+                    val eText = rangeState.selectedEndDateMillis?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(fullFmt)
+                    } ?: "Đến ngày"
+                    Text(
+                        "$sText  →  $eText",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ProColors.Primary,
+                        modifier = Modifier.padding(start = 20.dp, bottom = 10.dp, end = 16.dp),
+                    )
+                },
+                showModeToggle = false,
+            )
         }
     }
 }

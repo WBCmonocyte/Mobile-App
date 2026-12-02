@@ -4,7 +4,10 @@ import com.example.easysport.data.model.BranchFieldItem
 import com.example.easysport.data.model.BranchRevenueItem
 import com.example.easysport.data.model.BranchStockStatModel
 import com.example.easysport.data.model.CategoryStockStatModel
+import com.example.easysport.data.model.DailyRevenuePoint
 import com.example.easysport.data.model.FieldRevenueStat
+import com.example.easysport.data.model.HourlyRevenueStat
+import com.example.easysport.data.model.TopCustomerStat
 import com.example.easysport.data.model.InventoryItemModel
 import com.example.easysport.data.model.InventoryTransactionModel
 import com.example.easysport.data.model.OwnerInventoryData
@@ -310,9 +313,16 @@ object StaffOwnerApiClient {
         }
     }
 
-    suspend fun getOwnerOverview(period: String = "ALL"): Result<OwnerOverviewData> = withContext(Dispatchers.IO) {
+    suspend fun getOwnerOverview(
+        period: String = "ALL",
+        startDate: String? = null,
+        endDate: String? = null,
+    ): Result<OwnerOverviewData> = withContext(Dispatchers.IO) {
         runCatching {
-            val query = "?period=" + URLEncoder.encode(period, "UTF-8")
+            val params = mutableListOf("period=" + URLEncoder.encode(period, "UTF-8"))
+            if (!startDate.isNullOrBlank()) params.add("startDate=" + URLEncoder.encode(startDate, "UTF-8"))
+            if (!endDate.isNullOrBlank()) params.add("endDate=" + URLEncoder.encode(endDate, "UTF-8"))
+            val query = "?" + params.joinToString("&")
             val (code, body) = send("GET", "${baseUrl()}/api/owner/overview$query", null)
             val data = extractDataObject(code, body, "Không thể tải tổng quan chủ sân")
             val branchArr = data.optJSONArray("branchRevenues") ?: JSONArray()
@@ -386,6 +396,51 @@ object StaffOwnerApiClient {
                     )
                 }
             }
+            val hourlyArr = data.optJSONArray("hourlyStats") ?: JSONArray()
+            val hourlyStats = buildList {
+                for (i in 0 until hourlyArr.length()) {
+                    val h = hourlyArr.getJSONObject(i)
+                    add(
+                        HourlyRevenueStat(
+                            bucket = h.optString("bucket"),
+                            label = h.optString("label"),
+                            bookingCount = h.optInt("bookingCount", 0),
+                            revenue = h.optLong("revenue", 0L),
+                        )
+                    )
+                }
+            }
+            val dailyArr = data.optJSONArray("dailyTrend") ?: JSONArray()
+            val dailyTrend = buildList {
+                for (i in 0 until dailyArr.length()) {
+                    val d = dailyArr.getJSONObject(i)
+                    add(
+                        DailyRevenuePoint(
+                            date = d.optString("date"),
+                            label = d.optString("label"),
+                            dayLabel = d.optString("dayLabel"),
+                            courtRevenue = d.optLong("courtRevenue", 0L),
+                            posRevenue = d.optLong("posRevenue", 0L),
+                            totalRevenue = d.optLong("totalRevenue", 0L),
+                            bookingCount = d.optInt("bookingCount", 0),
+                        )
+                    )
+                }
+            }
+            val custArr = data.optJSONArray("topCustomers") ?: JSONArray()
+            val topCustomers = buildList {
+                for (i in 0 until custArr.length()) {
+                    val c = custArr.getJSONObject(i)
+                    add(
+                        TopCustomerStat(
+                            name = c.optString("name", "Khách lẻ"),
+                            phone = c.optString("phone", ""),
+                            bookingCount = c.optInt("bookingCount", 0),
+                            totalSpent = c.optLong("totalSpent", 0L),
+                        )
+                    )
+                }
+            }
             OwnerOverviewData(
                 totalRevenue = data.optLong("totalRevenue", 0L),
                 cashRevenue = data.optLong("cashRevenue", 0L),
@@ -395,6 +450,12 @@ object StaffOwnerApiClient {
                 posRevenue = data.optLong("posRevenue", 0L),
                 totalBookings = data.optInt("totalBookings", 0),
                 activeBookings = data.optInt("activeBookings", 0),
+                completedBookings = data.optInt("completedBookings", 0),
+                cancelledBookings = data.optInt("cancelledBookings", 0),
+                pendingBookings = data.optInt("pendingBookings", 0),
+                completionRate = data.optDouble("completionRate", 0.0),
+                cancellationRate = data.optDouble("cancellationRate", 0.0),
+                averageOrderValue = data.optLong("averageOrderValue", 0L),
                 totalCourts = data.optInt("totalCourts", 0),
                 pendingReports = data.optInt("pendingReports", 0),
                 pendingRecurringRequests = data.optInt("pendingRecurringRequests", 0),
@@ -402,6 +463,9 @@ object StaffOwnerApiClient {
                 branchRevenues = branches,
                 fieldRevenues = fieldRevenues,
                 timeSlotRevenues = timeSlotRevenues,
+                hourlyStats = hourlyStats,
+                dailyTrend = dailyTrend,
+                topCustomers = topCustomers,
             )
         }
     }
@@ -1028,6 +1092,8 @@ object StaffOwnerApiClient {
     suspend fun getOwnerInventoryStats(
         courtId: String? = null,
         period: String = "ALL",
+        startDate: String? = null,
+        endDate: String? = null,
     ): Result<OwnerInventoryStatsData> = withContext(Dispatchers.IO) {
         runCatching {
             val params = mutableListOf<String>()
@@ -1036,6 +1102,12 @@ object StaffOwnerApiClient {
             }
             if (period.isNotBlank()) {
                 params.add("period=${URLEncoder.encode(period, "UTF-8")}")
+            }
+            if (!startDate.isNullOrBlank()) {
+                params.add("startDate=${URLEncoder.encode(startDate, "UTF-8")}")
+            }
+            if (!endDate.isNullOrBlank()) {
+                params.add("endDate=${URLEncoder.encode(endDate, "UTF-8")}")
             }
             val query = if (params.isNotEmpty()) "?${params.joinToString("&")}" else ""
             val (code, body) = send("GET", "${baseUrl()}/api/owner/inventory/stats$query", null)

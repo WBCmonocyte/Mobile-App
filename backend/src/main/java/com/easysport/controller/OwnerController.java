@@ -159,10 +159,16 @@ public class OwnerController {
                 : specificallyOwned;
     }
 
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getOverview(String authHeader, String period) {
+        return getOverview(authHeader, period, null, null);
+    }
+
     @GetMapping("/overview")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getOverview(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestParam(value = "period", required = false, defaultValue = "ALL") String period
+            @RequestParam(value = "period", required = false, defaultValue = "ALL") String period,
+            @RequestParam(value = "startDate", required = false) String startDateStr,
+            @RequestParam(value = "endDate", required = false) String endDateStr
     ) {
         User owner = requireOwner(authHeader);
         String normalizedPeriod = period != null ? period.trim().toUpperCase() : "ALL";
@@ -170,6 +176,19 @@ public class OwnerController {
         LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate weekEnd = weekStart.plusDays(6);
         YearMonth thisMonth = YearMonth.from(today);
+        LocalDate customStart = ShiftPlanningService.parseDateOrNull(startDateStr);
+        LocalDate customEnd = ShiftPlanningService.parseDateOrNull(endDateStr);
+        if (customStart != null && customEnd != null && customEnd.isBefore(customStart)) {
+            LocalDate tmp = customStart;
+            customStart = customEnd;
+            customEnd = tmp;
+        }
+        if ("CUSTOM".equals(normalizedPeriod) && customStart == null && customEnd == null) {
+            normalizedPeriod = "ALL";
+        }
+        final String effectivePeriod = normalizedPeriod;
+        final LocalDate fCustomStart = customStart;
+        final LocalDate fCustomEnd = customEnd;
 
         List<Court> courts = getCourtsForOwner(owner);
         Set<String> myCourtIds = courts.stream().map(Court::getId).collect(java.util.stream.Collectors.toSet());
@@ -177,7 +196,7 @@ public class OwnerController {
         List<Booking> allBookings = bookingRepository.findAllByOrderByCreatedAtDesc();
         List<Booking> bookings = allBookings.stream()
                 .filter(b -> b.getCourtId() != null && myCourtIds.contains(b.getCourtId()))
-                .filter(b -> matchesPeriod(resolveBookingDate(b), normalizedPeriod, today, weekStart, weekEnd, thisMonth))
+                .filter(b -> matchesPeriod(resolveBookingDate(b), effectivePeriod, today, weekStart, weekEnd, thisMonth, fCustomStart, fCustomEnd))
                 .toList();
 
         List<ShiftReport> reports = shiftReportRepository.findAllByOrderByCreatedAtDesc().stream()
@@ -186,7 +205,7 @@ public class OwnerController {
         List<PosSale> allPosSales = posSaleRepository.findAllByOrderByCreatedAtDesc();
         List<PosSale> posSales = allPosSales.stream()
                 .filter(s -> s.getCourtId() != null && myCourtIds.contains(s.getCourtId()))
-                .filter(s -> matchesPeriod(ShiftPlanningService.parseDateOrNull(s.getSaleDate()), normalizedPeriod, today, weekStart, weekEnd, thisMonth))
+                .filter(s -> matchesPeriod(ShiftPlanningService.parseDateOrNull(s.getSaleDate()), effectivePeriod, today, weekStart, weekEnd, thisMonth, fCustomStart, fCustomEnd))
                 .toList();
 
         Set<String> splitSettledIds = new HashSet<>();
@@ -233,10 +252,18 @@ public class OwnerController {
         hourlyBuckets.put("17-20", new long[]{0L, 0L});
         hourlyBuckets.put("20-23", new long[]{0L, 0L});
 
-        // Xu hướng 7 ngày gần nhất: [courtRev, posRev, bookingCount]
+        // Xu hướng theo ngày (7 ngày gần nhất hoặc theo khoảng tùy chọn): [courtRev, posRev, bookingCount]
         Map<LocalDate, long[]> dailyMap = new LinkedHashMap<>();
-        for (int i = 6; i >= 0; i--) {
-            dailyMap.put(today.minusDays(i), new long[]{0L, 0L, 0L});
+        LocalDate trendEnd = ("CUSTOM".equals(effectivePeriod) && fCustomEnd != null) ? fCustomEnd : today;
+        LocalDate trendStart;
+        if ("CUSTOM".equals(effectivePeriod) && fCustomStart != null) {
+            long spanDays = java.time.temporal.ChronoUnit.DAYS.between(fCustomStart, trendEnd);
+            trendStart = spanDays > 6 ? trendEnd.minusDays(6) : fCustomStart;
+        } else {
+            trendStart = trendEnd.minusDays(6);
+        }
+        for (LocalDate d = trendStart; !d.isAfter(trendEnd); d = d.plusDays(1)) {
+            dailyMap.put(d, new long[]{0L, 0L, 0L});
         }
 
         // Top khách hàng
@@ -414,7 +441,7 @@ public class OwnerController {
             for (RecurringPackage pkg : recurringPackageRepository.findByCourtIdInOrderByCreatedAtDesc(new ArrayList<>(myCourtIds))) {
                 if (pkg.getTotalPaid() <= 0) continue;
                 LocalDate pkgDate = pkg.getCreatedAt() != null ? pkg.getCreatedAt().toLocalDate() : null;
-                if (!matchesPeriod(pkgDate, normalizedPeriod, today, weekStart, weekEnd, thisMonth)) continue;
+                if (!matchesPeriod(pkgDate, effectivePeriod, today, weekStart, weekEnd, thisMonth, fCustomStart, fCustomEnd)) continue;
                 long netPaid = Math.max(0L, (long) pkg.getTotalPaid() - pkg.getTotalRefunded());
                 totalRevenue += netPaid;
                 totalCourtRevenue += netPaid;
@@ -1649,11 +1676,19 @@ public class OwnerController {
         ));
     }
 
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getInventoryStats(
+            String authHeader, String courtId, String period
+    ) {
+        return getInventoryStats(authHeader, courtId, period, null, null);
+    }
+
     @GetMapping("/inventory/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getInventoryStats(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(required = false) String courtId,
-            @RequestParam(value = "period", required = false, defaultValue = "ALL") String period
+            @RequestParam(value = "period", required = false, defaultValue = "ALL") String period,
+            @RequestParam(value = "startDate", required = false) String startDateStr,
+            @RequestParam(value = "endDate", required = false) String endDateStr
     ) {
         User owner = requireOwner(authHeader);
         requireInventoryReady();
@@ -1670,6 +1705,15 @@ public class OwnerController {
         LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate weekEnd = weekStart.plusDays(6);
         YearMonth thisMonth = YearMonth.from(today);
+        LocalDate customStart = ShiftPlanningService.parseDateOrNull(startDateStr);
+        LocalDate customEnd = ShiftPlanningService.parseDateOrNull(endDateStr);
+        if (customStart != null && customEnd != null && customEnd.isBefore(customStart)) {
+            LocalDate tmp = customStart;
+            customStart = customEnd;
+            customEnd = tmp;
+        }
+        final LocalDate fCustomStart = customStart;
+        final LocalDate fCustomEnd = customEnd;
 
         List<InventoryItem> allItems = inventoryItemRepository.findAll().stream()
                 .filter(it -> myCourtIds.contains(it.getCourtId()))
@@ -1694,7 +1738,7 @@ public class OwnerController {
         List<InventoryTransaction> txs = rawTxs.stream()
                 .filter(tx -> {
                     LocalDate txDate = tx.getCreatedAt() != null ? tx.getCreatedAt().toLocalDate() : today;
-                    return matchesPeriod(txDate, normalizedPeriod, today, weekStart, weekEnd, thisMonth);
+                    return matchesPeriod(txDate, normalizedPeriod, today, weekStart, weekEnd, thisMonth, fCustomStart, fCustomEnd);
                 })
                 .toList();
 
@@ -2054,7 +2098,14 @@ public class OwnerController {
     }
 
     private static boolean matchesPeriod(
-            LocalDate date, String period, LocalDate today, LocalDate weekStart, LocalDate weekEnd, YearMonth thisMonth
+            LocalDate date,
+            String period,
+            LocalDate today,
+            LocalDate weekStart,
+            LocalDate weekEnd,
+            YearMonth thisMonth,
+            LocalDate customStart,
+            LocalDate customEnd
     ) {
         if ("ALL".equals(period)) return true;
         if (date == null) return false;
@@ -2062,6 +2113,11 @@ public class OwnerController {
             case "TODAY" -> date.equals(today);
             case "WEEK" -> !date.isBefore(weekStart) && !date.isAfter(weekEnd);
             case "MONTH" -> YearMonth.from(date).equals(thisMonth);
+            case "CUSTOM" -> {
+                boolean afterStart = customStart == null || !date.isBefore(customStart);
+                boolean beforeEnd = customEnd == null || !date.isAfter(customEnd);
+                yield afterStart && beforeEnd;
+            }
             default -> true;
         };
     }
