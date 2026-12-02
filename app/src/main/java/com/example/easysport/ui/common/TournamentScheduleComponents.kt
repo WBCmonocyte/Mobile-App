@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +80,7 @@ private fun TeamFormBadges(
             }
             Box(
                 modifier = Modifier
-                    .size(15.dp)
+                    .size(18.dp)
                     .clip(RoundedCornerShape(4.dp))
                     .background(bg),
                 contentAlignment = Alignment.Center,
@@ -86,8 +88,12 @@ private fun TeamFormBadges(
                 Text(
                     text = res,
                     color = Color.White,
-                    fontSize = 8.5.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 )
             }
         }
@@ -131,8 +137,11 @@ private fun TeamMonogramBadge(
             text = initials,
             color = fg,
             fontSize = (size.value * 0.38f).sp,
+            lineHeight = (size.value * 0.38f).sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
+            softWrap = false,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
     }
 }
