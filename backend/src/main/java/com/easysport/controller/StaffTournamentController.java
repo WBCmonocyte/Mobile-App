@@ -123,7 +123,19 @@ public class StaffTournamentController {
         m.put("collectedFee", collectedFee);
         m.put("teams", teamsJson);
         if (tournamentScheduleService != null) {
-            m.putAll(tournamentScheduleService.buildSchedulePayload(t, teams));
+            Map<String, Object> sched = tournamentScheduleService.buildSchedulePayload(t, teams);
+            m.putAll(sched);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> matchList = (List<Map<String, Object>>) sched.getOrDefault("matches", Collections.emptyList());
+            String champ = String.valueOf(sched.getOrDefault("championName", ""));
+            if (!champ.isBlank()) {
+                status = "ENDED";
+            } else if (!matchList.isEmpty()) {
+                boolean anyFinished = matchList.stream().anyMatch(mm -> "FINISHED".equalsIgnoreCase(String.valueOf(mm.get("status"))));
+                if (anyFinished && "UPCOMING".equals(status)) {
+                    status = "ONGOING";
+                }
+            }
         } else {
             m.put("matches", Collections.emptyList());
             m.put("standings", Collections.emptyList());

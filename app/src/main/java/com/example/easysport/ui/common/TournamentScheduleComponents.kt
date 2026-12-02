@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,8 +17,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SportsScore
 import androidx.compose.material3.*
@@ -28,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +44,62 @@ import com.example.easysport.data.model.OwnerTournamentItem
 import com.example.easysport.data.model.TournamentMatchItem
 import com.example.easysport.ui.staff.EmptyStateCard
 import kotlin.math.abs
+
+private fun computeTeamForm(teamId: String, matches: List<TournamentMatchItem>): List<String> {
+    if (teamId.isBlank()) return emptyList()
+    return matches
+        .filter {
+            it.status.equals("FINISHED", ignoreCase = true) &&
+                it.homeScore != null && it.awayScore != null &&
+                (it.homeTeamId == teamId || it.awayTeamId == teamId)
+        }
+        .takeLast(5)
+        .map { m ->
+            val isHome = m.homeTeamId == teamId
+            val myScore = if (isHome) m.homeScore!! else m.awayScore!!
+            val oppScore = if (isHome) m.awayScore!! else m.homeScore!!
+            when {
+                myScore > oppScore -> "T"
+                myScore < oppScore -> "B"
+                else -> "H"
+            }
+        }
+}
+
+@Composable
+private fun TeamFormBadges(
+    form: List<String>,
+    darkSurface: Boolean = false,
+) {
+    if (form.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        form.forEach { res ->
+            val bg = when (res) {
+                "T" -> Color(0xFF10B981)
+                "B" -> Color(0xFFEF4444)
+                else -> if (darkSurface) Color(0xFF64748B) else Color(0xFF94A3B8)
+            }
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(bg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = res,
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun TeamMonogramBadge(
@@ -76,8 +138,11 @@ private fun TeamMonogramBadge(
             text = initials,
             color = fg,
             fontSize = (size.value * 0.38f).sp,
+            lineHeight = (size.value * 0.38f).sp,
             fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
+            softWrap = false,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
         )
     }
 }
@@ -236,7 +301,7 @@ fun TournamentStandingsContent(
                                 Text("Nhánh đấu Playoffs", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = ProColors.Ink)
                             }
                             Text(
-                                text = "Vuốt ngang · Bấm nhập tỉ số",
+                                text = "Vuốt ngang · Bấm xem trận",
                                 fontSize = 10.5.sp,
                                 color = ProColors.Muted,
                             )
@@ -335,7 +400,7 @@ fun TournamentStandingsContent(
                                     Spacer(Modifier.width(4.dp))
                                     TeamMonogramBadge(teamName = row.teamName, size = 24.dp)
                                     Spacer(Modifier.width(8.dp))
-                                    Column(Modifier.weight(1f)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = row.teamName,
                                             fontSize = 13.sp,
@@ -344,11 +409,20 @@ fun TournamentStandingsContent(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Text(
-                                            text = "${row.won}T-${row.drawn}H-${row.lost}B · ${row.goalsFor}:${row.goalsAgainst}",
-                                            fontSize = 10.5.sp,
-                                            color = ProColors.Muted,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "${row.goalsFor}:${row.goalsAgainst}",
+                                                fontSize = 10.5.sp,
+                                                color = ProColors.Muted,
+                                            )
+                                            val form = remember(row.teamId, tournament.matches) {
+                                                computeTeamForm(row.teamId, tournament.matches)
+                                            }
+                                            TeamFormBadges(form = form)
+                                        }
                                     }
                                     Text("${row.played}", Modifier.width(26.dp), fontSize = 12.5.sp, color = ProColors.SubInk, textAlign = TextAlign.Center)
                                     val hsStr = if (row.goalDiff > 0) "+${row.goalDiff}" else "${row.goalDiff}"
@@ -383,13 +457,13 @@ fun TournamentStandingsContent(
     }
 
     if (editingMatch != null && onUpdateScore != null) {
-        val m = editingMatch!!
-        MatchScoreDialog(
-            match = m,
+        val liveMatch = tournament.matches.firstOrNull { it.id == editingMatch!!.id } ?: editingMatch!!
+        TournamentMatchDetailSheet(
+            tournament = tournament,
+            match = liveMatch,
             onDismiss = { editingMatch = null },
-            onSave = { hs, aScore ->
-                editingMatch = null
-                onUpdateScore(m.id, hs, aScore)
+            onSaveScore = { hs, aScore ->
+                onUpdateScore(liveMatch.id, hs, aScore)
             },
         )
     }
@@ -416,6 +490,19 @@ fun TournamentMatchesContent(
         tournament.matches.filter { !it.stage.equals("GROUP", ignoreCase = true) }
     }
     val hasKnockoutMatches = knockoutMatches.isNotEmpty()
+    val anyMatchFinished = remember(tournament.matches) {
+        tournament.matches.any { it.status.equals("FINISHED", ignoreCase = true) }
+    }
+    val anyKnockoutFinished = remember(knockoutMatches) {
+        knockoutMatches.any { it.status.equals("FINISHED", ignoreCase = true) }
+    }
+    val showDrawButton = canManageSchedule && onGenerateSchedule != null && !anyMatchFinished
+    val showPlayoffsButton = canManageSchedule &&
+        tournament.formatType.equals("GROUP_KNOCKOUT", ignoreCase = true) &&
+        hasGroupMatches &&
+        onAdvanceKnockout != null &&
+        !anyKnockoutFinished &&
+        tournament.championName.isBlank()
     val distinctGroups = remember(tournament.matches) {
         tournament.matches.mapNotNull { it.groupName.takeIf { g -> g.isNotBlank() } }.distinct().sorted()
     }
@@ -439,31 +526,33 @@ fun TournamentMatchesContent(
             }
         }
 
-        if (canManageSchedule && onGenerateSchedule != null) {
+        if (showDrawButton || showPlayoffsButton) {
             item {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = {
-                            if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
-                        },
-                        modifier = Modifier.weight(1f).height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                    ) {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (tournament.matches.isEmpty()) "Bốc thăm & Tạo lịch" else "Bốc thăm lại",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
+                    if (showDrawButton && onGenerateSchedule != null) {
+                        Button(
+                            onClick = {
+                                if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
+                            },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (tournament.matches.isEmpty()) "Bốc thăm & Tạo lịch" else "Bốc thăm lại",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                    if (tournament.formatType.equals("GROUP_KNOCKOUT", ignoreCase = true) && hasGroupMatches && onAdvanceKnockout != null) {
+                    if (showPlayoffsButton && onAdvanceKnockout != null) {
                         OutlinedButton(
                             onClick = {
                                 if (!hasKnockoutMatches) onAdvanceKnockout() else confirmAdvanceKnockout = true
@@ -538,12 +627,13 @@ fun TournamentMatchesContent(
     }
 
     editingMatch?.let { m ->
-        MatchScoreDialog(
-            match = m,
+        val liveMatch = tournament.matches.firstOrNull { it.id == m.id } ?: m
+        TournamentMatchDetailSheet(
+            tournament = tournament,
+            match = liveMatch,
             onDismiss = { editingMatch = null },
-            onSave = { hs, aScore ->
-                editingMatch = null
-                onUpdateScore(m.id, hs, aScore)
+            onSaveScore = { hs, aScore ->
+                onUpdateScore(liveMatch.id, hs, aScore)
             },
         )
     }
@@ -964,8 +1054,8 @@ private fun TournamentMatchCard(
                 }
                 Text(
                     text = when {
-                        isFinished -> "FT · Bấm sửa"
-                        isPlayable -> "Bấm nhập tỉ số"
+                        isFinished -> "FT · Chi tiết"
+                        isPlayable -> "Xem trận"
                         else -> "Chờ đội vòng trước"
                     },
                     fontSize = 11.sp,
@@ -1036,6 +1126,467 @@ private fun TournamentMatchCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TournamentMatchDetailSheet(
+    tournament: OwnerTournamentItem,
+    match: TournamentMatchItem,
+    onDismiss: () -> Unit,
+    onSaveScore: (homeScore: Int, awayScore: Int) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showScoreDialog by remember { mutableStateOf(false) }
+
+    val isFinished = match.status.equals("FINISHED", ignoreCase = true)
+    val isPlayable = match.homeTeamId.isNotBlank() && match.awayTeamId.isNotBlank()
+    val homeWon = isFinished && (match.homeScore ?: 0) > (match.awayScore ?: 0)
+    val awayWon = isFinished && (match.awayScore ?: 0) > (match.homeScore ?: 0)
+
+    val homeTeam = remember(tournament.teams, match.homeTeamId) {
+        tournament.teams.firstOrNull { it.id == match.homeTeamId }
+    }
+    val awayTeam = remember(tournament.teams, match.awayTeamId) {
+        tournament.teams.firstOrNull { it.id == match.awayTeamId }
+    }
+    val homeStanding = remember(tournament.standings, match.homeTeamId) {
+        tournament.standings.firstOrNull { it.teamId == match.homeTeamId }
+    }
+    val awayStanding = remember(tournament.standings, match.awayTeamId) {
+        tournament.standings.firstOrNull { it.teamId == match.awayTeamId }
+    }
+
+    val stageLabel = when (match.stage.uppercase()) {
+        "FINAL" -> "Chung kết"
+        "THIRD_PLACE" -> "Tranh hạng 3"
+        "SEMI" -> "Bán kết"
+        "QUARTER" -> "Tứ kết"
+        else -> if (match.groupName.isNotBlank()) "Bảng ${match.groupName} · Lượt ${match.roundNumber}" else "Vòng ${match.roundNumber}"
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = ProColors.Canvas,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // 1. HERO SCOREBOARD
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF1D4ED8))
+                        )
+                    )
+                    .padding(16.dp),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Giải & Vòng đấu
+                    Surface(
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = "${tournament.title} · $stageLabel",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                    }
+
+                    // 3 cột trung tâm: Đội nhà | Tỉ số lớn | Đội khách
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            TeamMonogramBadge(teamName = match.homeTeamName, size = 46.dp, muted = awayWon)
+                            Text(
+                                text = match.homeTeamName,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (homeWon) Color(0xFF6EE7B7) else Color.White,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (homeStanding != null) {
+                                Text(
+                                    text = "#${homeStanding.rank} · ${homeStanding.points}đ",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                )
+                            }
+                            TeamFormBadges(
+                                form = remember(match.homeTeamId, tournament.matches) {
+                                    computeTeamForm(match.homeTeamId, tournament.matches)
+                                },
+                                darkSurface = true,
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.widthIn(min = 86.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = if (isFinished && match.homeScore != null && match.awayScore != null) {
+                                    "${match.homeScore} - ${match.awayScore}"
+                                } else {
+                                    "VS"
+                                },
+                                fontSize = if (isFinished) 28.sp else 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Surface(
+                                color = if (isFinished) Color(0xFF10B981).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(
+                                    text = if (isFinished) "KẾT THÚC" else "SẮP ĐÁ",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isFinished) Color(0xFF6EE7B7) else Color(0xFFE2E8F0),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            TeamMonogramBadge(teamName = match.awayTeamName, size = 46.dp, muted = homeWon)
+                            Text(
+                                text = match.awayTeamName,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (awayWon) Color(0xFF6EE7B7) else Color.White,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (awayStanding != null) {
+                                Text(
+                                    text = "#${awayStanding.rank} · ${awayStanding.points}đ",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                )
+                            }
+                            TeamFormBadges(
+                                form = remember(match.awayTeamId, tournament.matches) {
+                                    computeTeamForm(match.awayTeamId, tournament.matches)
+                                },
+                                darkSurface = true,
+                            )
+                        }
+                    }
+
+                    // Ngày giờ & Địa điểm
+                    if (match.scheduledAt.isNotBlank() || tournament.courtName.isNotBlank()) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (match.scheduledAt.isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(14.dp))
+                                    Text(match.scheduledAt, fontSize = 11.5.sp, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1)
+                                }
+                            }
+                            if (tournament.courtName.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(14.dp))
+                                    Text(
+                                        tournament.courtName,
+                                        fontSize = 11.5.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. SO SÁNH CHỈ SỐ & ĐỐI ĐẦU
+            if (homeStanding != null && awayStanding != null) {
+                val homeWinRate = if (homeStanding.played > 0) (homeStanding.won * 100 / homeStanding.played) else 0
+                val awayWinRate = if (awayStanding.played > 0) (awayStanding.won * 100 / awayStanding.played) else 0
+                val homeGd = homeStanding.goalsFor - homeStanding.goalsAgainst
+                val awayGd = awayStanding.goalsFor - awayStanding.goalsAgainst
+                val prevH2H = remember(tournament.matches, match.id, match.homeTeamId, match.awayTeamId) {
+                    tournament.matches.filter { m ->
+                        m.id != match.id &&
+                            m.status.equals("FINISHED", ignoreCase = true) &&
+                            ((m.homeTeamId == match.homeTeamId && m.awayTeamId == match.awayTeamId) ||
+                                (m.homeTeamId == match.awayTeamId && m.awayTeamId == match.homeTeamId))
+                    }
+                }
+                ProCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("So sánh chỉ số & Đối đầu", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(ProColors.Primary))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(ProColors.Emerald))
+                            }
+                        }
+                        MatchStatBarRow("Điểm số", homeStanding.points, awayStanding.points, "${homeStanding.points}", "${awayStanding.points}")
+                        MatchStatBarRow("Bàn thắng", homeStanding.goalsFor, awayStanding.goalsFor, "${homeStanding.goalsFor}", "${awayStanding.goalsFor}")
+                        MatchStatBarRow(
+                            "Hiệu số (HS)",
+                            (homeGd + 20).coerceAtLeast(1),
+                            (awayGd + 20).coerceAtLeast(1),
+                            if (homeGd > 0) "+$homeGd" else "$homeGd",
+                            if (awayGd > 0) "+$awayGd" else "$awayGd",
+                        )
+                        MatchStatBarRow("Tỉ lệ thắng", homeWinRate, awayWinRate, "$homeWinRate%", "$awayWinRate%")
+                        if (prevH2H.isNotEmpty()) {
+                            HorizontalDivider(color = ProColors.Border)
+                            Text("Lịch sử gặp nhau trong giải", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
+                            prevH2H.forEach { pm ->
+                                Surface(
+                                    color = ProColors.Surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "${pm.homeTeamName}  ${pm.homeScore} - ${pm.awayScore}  ${pm.awayTeamName}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ProColors.Ink,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. THÔNG TIN ĐỘI TRƯỞNG & MÀU ÁO
+            if (homeTeam != null || awayTeam != null) {
+                ProCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Thông tin 2 đội thi đấu", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            MatchTeamInfoBox(
+                                teamName = match.homeTeamName,
+                                accentColor = ProColors.Primary,
+                                captain = homeTeam?.captainName.orEmpty(),
+                                phone = homeTeam?.captainPhone.orEmpty(),
+                                note = homeTeam?.note.orEmpty(),
+                                checkedIn = homeTeam?.checkedIn == true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                            MatchTeamInfoBox(
+                                teamName = match.awayTeamName,
+                                accentColor = ProColors.Emerald,
+                                captain = awayTeam?.captainName.orEmpty(),
+                                phone = awayTeam?.captainPhone.orEmpty(),
+                                note = awayTeam?.note.orEmpty(),
+                                checkedIn = awayTeam?.checkedIn == true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. NÚT CẬP NHẬT TỈ SỐ
+            if (isPlayable) {
+                Button(
+                    onClick = { showScoreDialog = true },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) {
+                    Icon(Icons.Rounded.SportsScore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isFinished) "Chỉnh sửa tỉ số trận đấu" else "Nhập tỉ số trận đấu",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showScoreDialog) {
+        MatchScoreDialog(
+            match = match,
+            onDismiss = { showScoreDialog = false },
+            onSave = { hs, aScore ->
+                showScoreDialog = false
+                onSaveScore(hs, aScore)
+            },
+        )
+    }
+}
+
+@Composable
+private fun MatchStatBarRow(
+    label: String,
+    leftNum: Int,
+    rightNum: Int,
+    leftText: String,
+    rightText: String,
+) {
+    val total = (leftNum + rightNum).coerceAtLeast(1)
+    val leftRatio = (leftNum.toFloat() / total.toFloat()).coerceIn(0.08f, 0.92f)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(leftText, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = ProColors.Primary)
+            Text(label, fontSize = 11.5.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
+            Text(rightText, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = ProColors.Emerald)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(ProColors.Surface),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(leftRatio)
+                    .fillMaxHeight()
+                    .background(ProColors.Primary),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f - leftRatio)
+                    .fillMaxHeight()
+                    .background(ProColors.Emerald),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MatchStatCompareRow(label: String, leftVal: String, rightVal: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(leftVal, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Primary, modifier = Modifier.width(64.dp), textAlign = TextAlign.Start)
+        Text(label, fontSize = 12.sp, color = ProColors.SubInk, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+        Text(rightVal, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Primary, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun MatchTeamInfoBox(
+    teamName: String,
+    accentColor: Color,
+    captain: String,
+    phone: String,
+    note: String,
+    checkedIn: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = ProColors.Surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, ProColors.Border),
+        modifier = modifier,
+    ) {
+        Column(
+            Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(accentColor))
+                Text(teamName, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = ProColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (captain.isNotBlank()) {
+                Text("ĐT: $captain", fontSize = 11.sp, color = ProColors.SubInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (phone.isNotBlank()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Icon(Icons.Rounded.Phone, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(11.dp))
+                    Text(phone, fontSize = 11.sp, color = ProColors.Primary, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+            }
+            if (note.isNotBlank()) {
+                Text(note, fontSize = 10.5.sp, color = ProColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.weight(1f, fill = false))
+            Surface(
+                color = if (checkedIn) ProColors.EmeraldBg else Color(0xFFE2E8F0),
+                shape = RoundedCornerShape(6.dp),
+            ) {
+                Text(
+                    text = if (checkedIn) "✓ Đã check-in" else "Chưa check-in",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (checkedIn) ProColors.Emerald else ProColors.SubInk,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
         }
     }

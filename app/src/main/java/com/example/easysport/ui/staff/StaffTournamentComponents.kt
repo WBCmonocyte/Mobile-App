@@ -296,7 +296,9 @@ private fun StaffTournamentTeamsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showAddDialog by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0: Đội, 1: BXH, 2: Lịch & Tỉ số
+    var activeTab by remember(tournament.id) {
+        mutableIntStateOf(if (tournament.matches.isNotEmpty()) 1 else 0)
+    } // 0: Đội, 1: BXH & Nhánh, 2: Lịch đấu
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

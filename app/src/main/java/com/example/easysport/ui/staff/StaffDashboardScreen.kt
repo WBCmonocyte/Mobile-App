@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.Court
 import com.example.easysport.data.model.InventoryItemModel
+import com.example.easysport.data.model.InventoryTransactionModel
 import com.example.easysport.data.model.PosOrderItemRequest
 import com.example.easysport.data.model.PosSaleItem
 import com.example.easysport.data.model.ShiftReportItem
@@ -123,6 +125,7 @@ private enum class StaffTab(val label: String, val labelEn: String, val title: S
     PITCHES("Sơ đồ sân", "Courts", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
     BOOKINGS("Đơn đặt", "Bookings", "Đơn đặt sân", "Bookings", Icons.AutoMirrored.Outlined.ReceiptLong),
     POS("Quầy POS", "POS", "Quầy dịch vụ POS", "POS Counter", Icons.Outlined.LocalDrink),
+    INVENTORY("Kho hàng", "Inventory", "Quản lý kho chi nhánh", "Branch Inventory", Icons.Rounded.Inventory2),
     TOURNAMENTS("Giải đấu", "Tournaments", "Giải đấu", "Tournaments", Icons.Rounded.EmojiEvents),
     SHIFT("Ca & Két", "Shifts", "Ca trực & Bàn giao két", "Shifts & Cashbox", Icons.Outlined.CalendarMonth),
 }
@@ -144,6 +147,7 @@ fun StaffDashboardScreen(
     var shiftSummary by remember { mutableStateOf<StaffShiftSummary?>(null) }
     var retailSales by remember { mutableStateOf<List<PosSaleItem>>(emptyList()) }
     var inventoryItems by remember { mutableStateOf<List<InventoryItemModel>>(emptyList()) }
+    var inventoryTransactions by remember { mutableStateOf<List<InventoryTransactionModel>>(emptyList()) }
     var staffTournaments by remember { mutableStateOf<List<com.example.easysport.data.model.OwnerTournamentItem>>(emptyList()) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isSubmittingReport by remember { mutableStateOf(false) }
@@ -176,6 +180,7 @@ fun StaffDashboardScreen(
             StaffOwnerApiClient.getShiftSummary().onSuccess { shiftSummary = it }
             StaffOwnerApiClient.getMyRetailSales().onSuccess { retailSales = it }
             StaffOwnerApiClient.getStaffInventory().onSuccess { inventoryItems = it }
+            StaffOwnerApiClient.getStaffInventoryTransactions().onSuccess { inventoryTransactions = it }
             runCatching { StaffOwnerApiClient.getStaffTournaments() }.onSuccess { staffTournaments = it }
             isRefreshing = false
         }
@@ -267,6 +272,7 @@ fun StaffDashboardScreen(
                     assignedCourt = assignedCourt,
                     shiftSummary = shiftSummary,
                     tournamentCount = staffTournaments.size,
+                    lowStockCount = inventoryItems.count { it.lowStock },
                     waitingCount = waitingCount,
                     onNavigate = { currentTab = it },
                     onQuickWalkIn = {
@@ -499,6 +505,35 @@ fun StaffDashboardScreen(
                             isSubmittingReport = false
                         }
                     }
+                )
+                StaffTab.INVENTORY -> StaffInventoryTab(
+                    branchName = assignedCourt?.name ?: currentShiftForContext?.courtName.orEmpty(),
+                    items = inventoryItems,
+                    transactions = inventoryTransactions,
+                    onRestock = { item, qty, note ->
+                        scope.launch {
+                            StaffOwnerApiClient.staffRestockInventory(item.id, qty, note)
+                                .onSuccess { msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    refreshAll()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không thể nhập kho", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
+                    onAdjust = { item, mode, qty, note ->
+                        scope.launch {
+                            StaffOwnerApiClient.staffAdjustInventory(item.id, mode, qty, note)
+                                .onSuccess { msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    refreshAll()
+                                }
+                                .onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Không thể cập nhật kho", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
                 )
                 StaffTab.TOURNAMENTS -> StaffTournamentsTab(
                     tournaments = staffTournaments,
@@ -774,6 +809,7 @@ private fun StaffHomeHub(
     assignedCourt: Court?,
     shiftSummary: StaffShiftSummary?,
     tournamentCount: Int,
+    lowStockCount: Int,
     waitingCount: Int,
     onNavigate: (StaffTab) -> Unit,
     onQuickWalkIn: () -> Unit,
@@ -822,6 +858,16 @@ private fun StaffHomeHub(
             iconColor = Color(0xFF4F46E5),
             iconBg = Color(0xFFEEF2FF),
             onClick = { onNavigate(StaffTab.POS) },
+        ),
+        StaffMenuOption(
+            title = tr("Kho hàng", "Inventory"),
+            subtitle = tr("Tồn kho, nhập thêm & kiểm kê", "Stock, restock & audit"),
+            icon = Icons.Rounded.Inventory2,
+            iconColor = Color(0xFF7C3AED),
+            iconBg = Color(0xFFF3E8FF),
+            badgeCount = lowStockCount,
+            badgeColor = ProColors.Rose,
+            onClick = { onNavigate(StaffTab.INVENTORY) },
         ),
         StaffMenuOption(
             title = tr("Giải đấu", "Tournaments"),

@@ -670,6 +670,193 @@ public class StaffController {
         return ResponseEntity.ok(ApiResponse.success("Kho hàng tại chi nhánh", result));
     }
 
+    @GetMapping("/inventory/transactions")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getStaffInventoryTransactions(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(required = false) String courtId
+    ) {
+        User staff = requireStaffOrOwner(authHeader);
+        if (inventoryTransactionRepository == null) {
+            return ResponseEntity.ok(ApiResponse.success("Lịch sử kho trống", Collections.emptyList()));
+        }
+        String resolvedCourtId = resolveStaffInventoryCourtId(staff, courtId);
+        List<InventoryTransaction> txs = inventoryTransactionRepository
+                .findByCourtIdOrderByCreatedAtDesc(resolvedCourtId);
+        if (txs.size() > 60) {
+            txs = txs.subList(0, 60);
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (InventoryTransaction tx : txs) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", tx.getId());
+            m.put("itemId", tx.getItemId());
+            m.put("itemName", tx.getItemName());
+            m.put("courtId", tx.getCourtId());
+            m.put("type", tx.getType());
+            m.put("quantityDelta", tx.getQuantityDelta());
+            m.put("stockAfter", tx.getStockAfter());
+            m.put("unitCost", tx.getUnitCost());
+            m.put("note", tx.getNote() != null ? tx.getNote() : "");
+            m.put("createdBy", tx.getCreatedBy() != null ? tx.getCreatedBy() : "");
+            m.put("createdAt", tx.getCreatedAt() != null ? tx.getCreatedAt().toString() : "");
+            result.add(m);
+        }
+        return ResponseEntity.ok(ApiResponse.success("Lịch sử xuất nhập kho", result));
+    }
+
+    @PostMapping("/inventory/{id}/restock")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> restockStaffInventory(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id,
+            @RequestBody Map<String, Object> body
+    ) {
+        User staff = requireStaffOrOwner(authHeader);
+        if (inventoryItemRepository == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Hệ thống kho chưa sẵn sàng.");
+        }
+        InventoryItem item = inventoryItemRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy mặt hàng."));
+        String allowedCourt = resolveStaffInventoryCourtId(staff, item.getCourtId());
+        if (!Objects.equals(allowedCourt, item.getCourtId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nhân viên chỉ được nhập kho tại chi nhánh đang trực.");
+        }
+        int qty = body.get("quantity") instanceof Number n ? n.intValue() : 0;
+        if (qty <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số lượng nhập phải lớn hơn 0.");
+        }
+        String note = body.get("note") != null ? String.valueOf(body.get("note")).trim() : "";
+        int newStock = item.getStockQuantity() + qty;
+        item.setStockQuantity(newStock);
+        item.setUpdatedAt(LocalDateTime.now(clock));
+        inventoryItemRepository.save(item);
+
+        if (inventoryTransactionRepository != null) {
+            InventoryTransaction tx = new InventoryTransaction(
+                    "tx_" + UUID.randomUUID().toString().substring(0, 8),
+                    item.getId(),
+                    item.getName(),
+                    item.getCourtId(),
+                    "IMPORT",
+                    qty,
+                    newStock,
+                    item.getImportPrice(),
+                    note.isEmpty() ? "Nhân viên nhập hàng tại quầy" : note,
+                    staff.getFullName() != null ? staff.getFullName() : staff.getEmail()
+            );
+            inventoryTransactionRepository.save(tx);
+        }
+        return ResponseEntity.ok(ApiResponse.success("Đã nhập thêm " + qty + " " + item.getUnit() + " " + item.getName(), toStaffInventoryMap(item)));
+    }
+
+    @PostMapping("/inventory/{id}/adjust")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Object>>> adjustStaffInventory(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id,
+            @RequestBody Map<String, Object> body
+    ) {
+        User staff = requireStaffOrOwner(authHeader);
+        if (inventoryItemRepository == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Hệ thống kho chưa sẵn sàng.");
+        }
+        InventoryItem item = inventoryItemRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy mặt hàng."));
+        String allowedCourt = resolveStaffInventoryCourtId(staff, item.getCourtId());
+        if (!Objects.equals(allowedCourt, item.getCourtId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nhân viên chỉ được kiểm kê kho tại chi nhánh đang trực.");
+        }
+        String mode = body.get("mode") != null ? String.valueOf(body.get("mode")).trim().toUpperCase() : "AUDIT";
+        int qty = body.get("quantity") instanceof Number n ? n.intValue() : -1;
+        String note = body.get("note") != null ? String.valueOf(body.get("note")).trim() : "";
+
+        int oldStock = item.getStockQuantity();
+        int newStock;
+        int delta;
+        String txType;
+        String defaultNote;
+
+        if ("WASTAGE".equals(mode)) {
+            if (qty <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số lượng hao hụt phải lớn hơn 0.");
+            }
+            if (qty > oldStock) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số lượng hao hụt vượt quá tồn hiện tại (" + oldStock + ").");
+            }
+            newStock = oldStock - qty;
+            delta = -qty;
+            txType = "WASTAGE";
+            defaultNote = "Nhân viên báo hao hụt / hỏng vỡ";
+        } else {
+            if (qty < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số lượng kiểm kê thực tế phải >= 0.");
+            }
+            newStock = qty;
+            delta = newStock - oldStock;
+            txType = "AUDIT";
+            defaultNote = "Nhân viên kiểm kê tồn thực tế";
+        }
+
+        item.setStockQuantity(newStock);
+        item.setUpdatedAt(LocalDateTime.now(clock));
+        inventoryItemRepository.save(item);
+
+        if (inventoryTransactionRepository != null) {
+            InventoryTransaction tx = new InventoryTransaction(
+                    "tx_" + UUID.randomUUID().toString().substring(0, 8),
+                    item.getId(),
+                    item.getName(),
+                    item.getCourtId(),
+                    txType,
+                    delta,
+                    newStock,
+                    item.getImportPrice(),
+                    note.isEmpty() ? defaultNote : note,
+                    staff.getFullName() != null ? staff.getFullName() : staff.getEmail()
+            );
+            inventoryTransactionRepository.save(tx);
+        }
+        String msg = "WASTAGE".equals(txType)
+                ? "Đã ghi nhận hao hụt " + qty + " " + item.getUnit() + " " + item.getName()
+                : "Đã cập nhật kiểm kê " + item.getName() + " còn " + newStock + " " + item.getUnit();
+        return ResponseEntity.ok(ApiResponse.success(msg, toStaffInventoryMap(item)));
+    }
+
+    private String resolveStaffInventoryCourtId(User staff, String courtId) {
+        Optional<StaffShift> currentShift = resolveCurrentOrTodayShift(staff.getId());
+        String requestedCourt = (courtId != null && !courtId.isBlank()) ? courtId.trim() : null;
+        if ("STAFF".equalsIgnoreCase(staff.getRole())
+                && requestedCourt != null
+                && currentShift.isPresent()
+                && currentShift.get().getCourtId() != null
+                && !currentShift.get().getCourtId().isBlank()
+                && !requestedCourt.equals(currentShift.get().getCourtId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nhân viên chỉ được thao tác kho của chi nhánh đang trực.");
+        }
+        return requestedCourt != null
+                ? requestedCourt
+                : currentShift.map(StaffShift::getCourtId).orElse("court_thanh_phat");
+    }
+
+    private Map<String, Object> toStaffInventoryMap(InventoryItem item) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", item.getId());
+        m.put("courtId", item.getCourtId());
+        m.put("courtName", item.getCourtName());
+        m.put("name", item.getName());
+        m.put("category", item.getCategory());
+        m.put("unit", item.getUnit());
+        m.put("importPrice", item.getImportPrice());
+        m.put("sellPrice", item.getSellPrice());
+        m.put("stockQuantity", item.getStockQuantity());
+        m.put("minAlertThreshold", item.getMinAlertThreshold());
+        m.put("lowStock", item.isLowStock());
+        m.put("sku", item.getSku() != null ? item.getSku() : "");
+        m.put("barcode", item.getBarcode() != null ? item.getBarcode() : "");
+        m.put("supplierName", item.getSupplierName() != null ? item.getSupplierName() : "");
+        return m;
+    }
+
     private void deductInventoryForPos(Object rawItems, String expectedCourtId, String staffName, String notePrefix) {
         if (inventoryItemRepository == null || !(rawItems instanceof List<?> list) || list.isEmpty()) {
             return;

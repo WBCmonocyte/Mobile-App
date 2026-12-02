@@ -47,7 +47,17 @@ public class TournamentScheduleService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thể thức Vòng bảng + Knockout cần ít nhất 4 đội.");
         }
 
-        // Xóa lịch cũ nếu bốc thăm lại
+        // Chặn bốc thăm lại nếu giải đã có trận có kết quả
+        List<TournamentMatch> existing = matchRepository.findByTournamentIdOrderByMatchOrderAsc(tournament.getId());
+        boolean anyExistingFinished = existing.stream().anyMatch(m -> "FINISHED".equalsIgnoreCase(m.getStatus()));
+        if (anyExistingFinished) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Giải đấu đã có trận có kết quả, không thể bốc thăm lại."
+            );
+        }
+
+        // Xóa lịch cũ nếu bốc thăm lại (khi chưa đá trận nào)
         matchRepository.deleteByTournamentId(tournament.getId());
         matchRepository.flush();
 
@@ -116,10 +126,17 @@ public class TournamentScheduleService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần cập nhật kết quả vòng bảng trước khi chốt vòng loại trực tiếp.");
         }
 
-        // Xóa nhánh knockout cũ nếu tạo lại
+        // Chặn tạo lại Playoffs nếu đã có trận Playoffs có kết quả
         List<TournamentMatch> oldKnockout = allMatches.stream()
                 .filter(m -> !"GROUP".equalsIgnoreCase(m.getStage()))
                 .collect(Collectors.toList());
+        boolean anyKnockoutFinished = oldKnockout.stream().anyMatch(m -> "FINISHED".equalsIgnoreCase(m.getStatus()));
+        if (anyKnockoutFinished) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Vòng Playoffs đã có trận có kết quả, không thể tạo lại nhánh đấu."
+            );
+        }
         if (!oldKnockout.isEmpty()) {
             matchRepository.deleteAll(oldKnockout);
             matchRepository.flush();

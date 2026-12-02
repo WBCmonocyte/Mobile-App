@@ -165,6 +165,8 @@ fun OwnerDashboardScreen(
     var isHandlingRecurring by remember { mutableStateOf(false) }
     var staffAccounts by remember { mutableStateOf<List<OwnerStaffAccount>>(emptyList()) }
     var selectedPeriod by remember { mutableStateOf("ALL") }
+    var analyticsStartDate by remember { mutableStateOf<String?>(null) }
+    var analyticsEndDate by remember { mutableStateOf<String?>(null) }
     var selectedBranchId by remember { mutableStateOf<String?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -214,10 +216,12 @@ fun OwnerDashboardScreen(
         targetBranch: String? = selectedBranchId,
         targetInvBranch: String? = inventoryBranchId,
         targetInvPeriod: String = inventoryStatsPeriod,
+        targetStartDate: String? = analyticsStartDate,
+        targetEndDate: String? = analyticsEndDate,
     ) {
         scope.launch {
             isRefreshing = true
-            StaffOwnerApiClient.getOwnerOverview(targetPeriod).onSuccess { overview = it }
+            StaffOwnerApiClient.getOwnerOverview(targetPeriod, targetStartDate, targetEndDate).onSuccess { overview = it }
                 .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
             StaffOwnerApiClient.getOwnerShiftsAndStaff().onSuccess { (s, st) ->
                 shifts = s
@@ -232,7 +236,7 @@ fun OwnerDashboardScreen(
             StaffOwnerApiClient.getOwnerRecurringSessions().onSuccess { recurringSessions = it }
             StaffOwnerApiClient.getOwnerStaffList().onSuccess { staffAccounts = it }
             StaffOwnerApiClient.getOwnerInventory(targetInvBranch).onSuccess { inventoryData = it }
-            StaffOwnerApiClient.getOwnerInventoryStats(targetInvBranch, targetInvPeriod).onSuccess { inventoryStats = it }
+            StaffOwnerApiClient.getOwnerInventoryStats(targetInvBranch, targetInvPeriod, targetStartDate, targetEndDate).onSuccess { inventoryStats = it }
             runCatching { StaffOwnerApiClient.getOwnerSuppliers() }.onSuccess { suppliers = it }
             runCatching { StaffOwnerApiClient.getOwnerTournaments() }.onSuccess { tournaments = it }
             isRefreshing = false
@@ -351,10 +355,30 @@ fun OwnerDashboardScreen(
                     inventoryStats = inventoryStats,
                     inventoryItems = inventoryData?.items ?: emptyList(),
                     selectedPeriod = selectedPeriod,
+                    customStartDate = analyticsStartDate,
+                    customEndDate = analyticsEndDate,
                     onSelectPeriod = { p ->
                         selectedPeriod = p
                         inventoryStatsPeriod = p
-                        refreshAll(targetPeriod = p, targetInvPeriod = p)
+                        if (p != "CUSTOM") {
+                            analyticsStartDate = null
+                            analyticsEndDate = null
+                            refreshAll(targetPeriod = p, targetInvPeriod = p, targetStartDate = null, targetEndDate = null)
+                        } else {
+                            refreshAll(targetPeriod = p, targetInvPeriod = p)
+                        }
+                    },
+                    onSelectCustomRange = { startIso, endIso ->
+                        selectedPeriod = "CUSTOM"
+                        inventoryStatsPeriod = "CUSTOM"
+                        analyticsStartDate = startIso
+                        analyticsEndDate = endIso
+                        refreshAll(
+                            targetPeriod = "CUSTOM",
+                            targetInvPeriod = "CUSTOM",
+                            targetStartDate = startIso,
+                            targetEndDate = endIso,
+                        )
                     },
                     selectedBranchId = inventoryBranchId,
                     onSelectBranch = { bId ->
