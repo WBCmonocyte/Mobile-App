@@ -203,6 +203,9 @@ public class OwnerController {
         long totalCourtRevenue = 0;
         long totalPosRevenue = 0;
         int activeCount = 0;
+        int completedCount = 0;
+        int cancelledCount = 0;
+        int paidOrderCount = 0;
 
         Map<String, Court> courtMap = new HashMap<>();
         for (Court c : courts) {
@@ -221,13 +224,37 @@ public class OwnerController {
         slotStats.put("AFTERNOON", new long[]{0L, 0L});
         slotStats.put("EVENING", new long[]{0L, 0L});
 
+        // 6 khung giờ chi tiết cho biểu đồ Giờ vàng
+        Map<String, long[]> hourlyBuckets = new LinkedHashMap<>();
+        hourlyBuckets.put("05-09", new long[]{0L, 0L});
+        hourlyBuckets.put("09-12", new long[]{0L, 0L});
+        hourlyBuckets.put("12-15", new long[]{0L, 0L});
+        hourlyBuckets.put("15-17", new long[]{0L, 0L});
+        hourlyBuckets.put("17-20", new long[]{0L, 0L});
+        hourlyBuckets.put("20-23", new long[]{0L, 0L});
+
+        // Xu hướng 7 ngày gần nhất: [courtRev, posRev, bookingCount]
+        Map<LocalDate, long[]> dailyMap = new LinkedHashMap<>();
+        for (int i = 6; i >= 0; i--) {
+            dailyMap.put(today.minusDays(i), new long[]{0L, 0L, 0L});
+        }
+
+        // Top khách hàng
+        Map<String, Map<String, Object>> customerMap = new LinkedHashMap<>();
+
         for (Booking b : bookings) {
             String st = b.getStatus() != null ? b.getStatus().toUpperCase() : "";
             String cId = b.getCourtId() != null ? b.getCourtId() : "";
+            LocalDate bDate = resolveBookingDate(b);
             bookingCountByCourt.merge(cId, 1, Integer::sum);
             if ("CHECKED_IN".equals(st)) {
                 activeCount++;
                 activeCountByCourt.merge(cId, 1, Integer::sum);
+            }
+            if ("COMPLETED".equals(st) || "PAID".equals(st)) {
+                completedCount++;
+            } else if ("CANCELLED".equals(st) || "EXPIRED".equals(st) || "REJECTED".equals(st)) {
+                cancelledCount++;
             }
             if (b.getRecurringPackageId() != null) {
                 // Tiền thuê sân của lịch cố định ghi nhận 1 lần theo RecurringPackage (totalPaid - totalRefunded);
@@ -238,6 +265,9 @@ public class OwnerController {
                     totalPosRevenue += svcAmt;
                     revenueByCourt.merge(cId, svcAmt, Long::sum);
                     posRevenueByCourt.merge(cId, svcAmt, Long::sum);
+                    if (bDate != null && dailyMap.containsKey(bDate)) {
+                        dailyMap.get(bDate)[1] += svcAmt;
+                    }
                     if (StaffController.isQrMethod(b.getPaymentMethod())) {
                         qrRevenue += svcAmt;
                     } else if (!"WALLET".equalsIgnoreCase(b.getPaymentMethod()) && !"CREDIT".equalsIgnoreCase(b.getPaymentMethod())) {
@@ -264,6 +294,10 @@ public class OwnerController {
                     if (sArr != null) {
                         sArr[1] += svcAmt;
                     }
+                    long[] hArr = hourlyBuckets.get(resolveHourlyBucket(b.getTimeRange()));
+                    if (hArr != null) {
+                        hArr[1] += svcAmt;
+                    }
                 }
                 continue;
             }
@@ -283,15 +317,38 @@ public class OwnerController {
                 totalRevenue += amt;
                 totalCourtRevenue += courtPart;
                 totalPosRevenue += svcPart;
+                if (amt > 0) paidOrderCount++;
                 revenueByCourt.merge(cId, amt, Long::sum);
                 courtRevenueByCourt.merge(cId, courtPart, Long::sum);
                 posRevenueByCourt.merge(cId, svcPart, Long::sum);
+                if (bDate != null && dailyMap.containsKey(bDate)) {
+                    dailyMap.get(bDate)[0] += courtPart;
+                    dailyMap.get(bDate)[1] += svcPart;
+                    dailyMap.get(bDate)[2] += 1;
+                }
                 if (StaffController.isQrMethod(b.getPaymentMethod())) {
                     qrRevenue += amt;
                 } else if ("WALLET".equalsIgnoreCase(b.getPaymentMethod())) {
                     walletRevenue += amt;
                 } else if (!"CREDIT".equalsIgnoreCase(b.getPaymentMethod())) {
                     cashRevenue += amt;
+                }
+
+                // Gom nhóm Top khách hàng
+                String custName = b.getCustomerName() != null ? b.getCustomerName().trim() : "";
+                String custPhone = b.getCustomerPhone() != null ? b.getCustomerPhone().trim() : "";
+                if (!custName.isEmpty() || !custPhone.isEmpty()) {
+                    String custKey = !custPhone.isEmpty() ? custPhone : custName.toLowerCase();
+                    Map<String, Object> cRow = customerMap.computeIfAbsent(custKey, k -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("name", !custName.isEmpty() ? custName : "Khách lẻ");
+                        m.put("phone", custPhone);
+                        m.put("bookingCount", 0);
+                        m.put("totalSpent", 0L);
+                        return m;
+                    });
+                    cRow.put("bookingCount", (Integer) cRow.get("bookingCount") + 1);
+                    cRow.put("totalSpent", (Long) cRow.get("totalSpent") + amt);
                 }
 
                 Court courtObj = courtMap.get(cId);
@@ -319,6 +376,11 @@ public class OwnerController {
                     sArr[0] += 1;
                     sArr[1] += amt;
                 }
+                long[] hArr = hourlyBuckets.get(resolveHourlyBucket(b.getTimeRange()));
+                if (hArr != null) {
+                    hArr[0] += 1;
+                    hArr[1] += amt;
+                }
             }
         }
 
@@ -326,13 +388,20 @@ public class OwnerController {
             long amt = sale.getAmount() != null ? sale.getAmount() : 0;
             totalRevenue += amt;
             String cId = sale.getCourtId() != null ? sale.getCourtId() : "";
+            LocalDate saleDate = ShiftPlanningService.parseDateOrNull(sale.getSaleDate());
             revenueByCourt.merge(cId, amt, Long::sum);
             if (sale.getSettlementBookingId() != null) {
                 totalCourtRevenue += amt;
                 courtRevenueByCourt.merge(cId, amt, Long::sum);
+                if (saleDate != null && dailyMap.containsKey(saleDate)) {
+                    dailyMap.get(saleDate)[0] += amt;
+                }
             } else {
                 totalPosRevenue += amt;
                 posRevenueByCourt.merge(cId, amt, Long::sum);
+                if (saleDate != null && dailyMap.containsKey(saleDate)) {
+                    dailyMap.get(saleDate)[1] += amt;
+                }
             }
             if (StaffController.isQrMethod(sale.getPaymentMethod())) {
                 qrRevenue += amt;
@@ -349,9 +418,14 @@ public class OwnerController {
                 long netPaid = Math.max(0L, (long) pkg.getTotalPaid() - pkg.getTotalRefunded());
                 totalRevenue += netPaid;
                 totalCourtRevenue += netPaid;
+                if (netPaid > 0) paidOrderCount++;
                 String pkgCourtId = pkg.getCourtId() != null ? pkg.getCourtId() : "";
                 revenueByCourt.merge(pkgCourtId, netPaid, Long::sum);
                 courtRevenueByCourt.merge(pkgCourtId, netPaid, Long::sum);
+                if (pkgDate != null && dailyMap.containsKey(pkgDate)) {
+                    dailyMap.get(pkgDate)[0] += netPaid;
+                    dailyMap.get(pkgDate)[2] += 1;
+                }
                 if (StaffController.isQrMethod(pkg.getPaymentMethod())) {
                     qrRevenue += netPaid;
                 } else if ("WALLET".equalsIgnoreCase(pkg.getPaymentMethod())) {
@@ -381,6 +455,11 @@ public class OwnerController {
                     if (sArr != null) {
                         sArr[0] += 1;
                         sArr[1] += netPaid;
+                    }
+                    long[] hArr = hourlyBuckets.get(resolveHourlyBucket(pkg.getTimeRange()));
+                    if (hArr != null) {
+                        hArr[0] += 1;
+                        hArr[1] += netPaid;
                     }
                 }
             }
@@ -440,6 +519,49 @@ public class OwnerController {
             timeSlotRevenues.add(sm);
         }
 
+        List<Map<String, Object>> hourlyStats = new ArrayList<>();
+        for (Map.Entry<String, long[]> entry : hourlyBuckets.entrySet()) {
+            Map<String, Object> hm = new LinkedHashMap<>();
+            hm.put("bucket", entry.getKey());
+            hm.put("label", entry.getKey() + "h");
+            hm.put("bookingCount", (int) entry.getValue()[0]);
+            hm.put("revenue", entry.getValue()[1]);
+            hourlyStats.add(hm);
+        }
+
+        List<Map<String, Object>> dailyTrend = new ArrayList<>();
+        java.time.format.DateTimeFormatter dmFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM");
+        for (Map.Entry<LocalDate, long[]> entry : dailyMap.entrySet()) {
+            LocalDate d = entry.getKey();
+            long cRev = entry.getValue()[0];
+            long pRev = entry.getValue()[1];
+            Map<String, Object> dm = new LinkedHashMap<>();
+            dm.put("date", d.toString());
+            dm.put("label", d.format(dmFmt));
+            dm.put("dayLabel", viShortDayOfWeek(d.getDayOfWeek()));
+            dm.put("courtRevenue", cRev);
+            dm.put("posRevenue", pRev);
+            dm.put("totalRevenue", cRev + pRev);
+            dm.put("bookingCount", (int) entry.getValue()[2]);
+            dailyTrend.add(dm);
+        }
+
+        List<Map<String, Object>> topCustomers = new ArrayList<>(customerMap.values());
+        topCustomers.sort((a, b) -> Long.compare((Long) b.get("totalSpent"), (Long) a.get("totalSpent")));
+        if (topCustomers.size() > 6) {
+            topCustomers = new ArrayList<>(topCustomers.subList(0, 6));
+        }
+
+        int totalBookingsCount = bookings.size();
+        int pendingCount = Math.max(0, totalBookingsCount - completedCount - cancelledCount);
+        double completionRate = totalBookingsCount > 0
+                ? Math.round((completedCount * 1000.0) / totalBookingsCount) / 10.0
+                : 0.0;
+        double cancellationRate = totalBookingsCount > 0
+                ? Math.round((cancelledCount * 1000.0) / totalBookingsCount) / 10.0
+                : 0.0;
+        long averageOrderValue = paidOrderCount > 0 ? (totalRevenue / paidOrderCount) : 0L;
+
         long pendingReports = reports.stream().filter(r -> "PENDING".equalsIgnoreCase(r.getStatus())).count();
 
         long pendingRecurringRequests = recurringBookingService != null && !myCourtIds.isEmpty()
@@ -454,8 +576,14 @@ public class OwnerController {
         result.put("walletRevenue", walletRevenue);
         result.put("courtRevenue", totalCourtRevenue);
         result.put("posRevenue", totalPosRevenue);
-        result.put("totalBookings", bookings.size());
+        result.put("totalBookings", totalBookingsCount);
         result.put("activeBookings", activeCount);
+        result.put("completedBookings", completedCount);
+        result.put("cancelledBookings", cancelledCount);
+        result.put("pendingBookings", pendingCount);
+        result.put("completionRate", completionRate);
+        result.put("cancellationRate", cancellationRate);
+        result.put("averageOrderValue", averageOrderValue);
         result.put("totalCourts", courts.size());
         result.put("pendingReports", pendingReports);
         result.put("pendingRecurringRequests", pendingRecurringRequests);
@@ -463,6 +591,9 @@ public class OwnerController {
         result.put("branchRevenues", branchRevenues);
         result.put("fieldRevenues", fieldRevenues);
         result.put("timeSlotRevenues", timeSlotRevenues);
+        result.put("hourlyStats", hourlyStats);
+        result.put("dailyTrend", dailyTrend);
+        result.put("topCustomers", topCustomers);
 
         return ResponseEntity.ok(ApiResponse.success("Tổng quan chủ sân", result));
     }
@@ -490,6 +621,30 @@ public class OwnerController {
         if (start.isBefore(LocalTime.of(12, 0))) return "MORNING";
         if (start.isBefore(LocalTime.of(17, 0))) return "AFTERNOON";
         return "EVENING";
+    }
+
+    private static String resolveHourlyBucket(String timeRange) {
+        LocalTime[] times = StaffController.extractTimeInterval(timeRange);
+        if (times == null || times.length == 0) return "17-20";
+        int hour = times[0].getHour();
+        if (hour < 9) return "05-09";
+        if (hour < 12) return "09-12";
+        if (hour < 15) return "12-15";
+        if (hour < 17) return "15-17";
+        if (hour < 20) return "17-20";
+        return "20-23";
+    }
+
+    private static String viShortDayOfWeek(DayOfWeek dow) {
+        return switch (dow) {
+            case MONDAY -> "T2";
+            case TUESDAY -> "T3";
+            case WEDNESDAY -> "T4";
+            case THURSDAY -> "T5";
+            case FRIDAY -> "T6";
+            case SATURDAY -> "T7";
+            case SUNDAY -> "CN";
+        };
     }
 
     @GetMapping("/shifts")

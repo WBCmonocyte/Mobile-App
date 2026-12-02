@@ -202,6 +202,30 @@ data class OwnerStaffAccount(
     val totalHours: Double = 0.0,
 )
 
+data class HourlyRevenueStat(
+    val bucket: String = "",
+    val label: String = "",
+    val bookingCount: Int = 0,
+    val revenue: Long = 0L,
+)
+
+data class DailyRevenuePoint(
+    val date: String = "",
+    val label: String = "",
+    val dayLabel: String = "",
+    val courtRevenue: Long = 0L,
+    val posRevenue: Long = 0L,
+    val totalRevenue: Long = 0L,
+    val bookingCount: Int = 0,
+)
+
+data class TopCustomerStat(
+    val name: String = "",
+    val phone: String = "",
+    val bookingCount: Int = 0,
+    val totalSpent: Long = 0L,
+)
+
 data class OwnerOverviewData(
     val totalRevenue: Long,
     val cashRevenue: Long,
@@ -211,6 +235,12 @@ data class OwnerOverviewData(
     val posRevenue: Long = 0L,
     val totalBookings: Int,
     val activeBookings: Int,
+    val completedBookings: Int = 0,
+    val cancelledBookings: Int = 0,
+    val pendingBookings: Int = 0,
+    val completionRate: Double = 0.0,
+    val cancellationRate: Double = 0.0,
+    val averageOrderValue: Long = 0L,
     val totalCourts: Int,
     val pendingReports: Int,
     val pendingRecurringRequests: Int = 0,
@@ -218,6 +248,9 @@ data class OwnerOverviewData(
     val branchRevenues: List<BranchRevenueItem> = emptyList(),
     val fieldRevenues: List<FieldRevenueStat> = emptyList(),
     val timeSlotRevenues: List<TimeSlotRevenueStat> = emptyList(),
+    val hourlyStats: List<HourlyRevenueStat> = emptyList(),
+    val dailyTrend: List<DailyRevenuePoint> = emptyList(),
+    val topCustomers: List<TopCustomerStat> = emptyList(),
 )
 
 data class InventoryItemModel(
