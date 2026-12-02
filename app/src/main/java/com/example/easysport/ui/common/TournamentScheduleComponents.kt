@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -1176,18 +1177,19 @@ private fun TournamentMatchDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. HERO SCOREBOARD KIỂU HLTV / FOTMOB
+            // 1. HERO SCOREBOARD
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF2563EB))
+                            listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF1D4ED8))
                         )
                     )
                     .padding(16.dp),
@@ -1208,7 +1210,7 @@ private fun TournamentMatchDetailSheet(
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         )
                     }
 
@@ -1216,14 +1218,14 @@ private fun TournamentMatchDetailSheet(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            TeamMonogramBadge(teamName = match.homeTeamName, size = 44.dp, muted = awayWon)
+                            TeamMonogramBadge(teamName = match.homeTeamName, size = 46.dp, muted = awayWon)
                             Text(
                                 text = match.homeTeamName,
                                 fontSize = 13.5.sp,
@@ -1235,9 +1237,10 @@ private fun TournamentMatchDetailSheet(
                             )
                             if (homeStanding != null) {
                                 Text(
-                                    text = "#${homeStanding.rank} Bảng ${homeStanding.groupName} · ${homeStanding.points}đ",
-                                    fontSize = 10.5.sp,
+                                    text = "#${homeStanding.rank} · ${homeStanding.points}đ",
+                                    fontSize = 11.sp,
                                     color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
                                 )
                             }
                             TeamFormBadges(
@@ -1249,29 +1252,33 @@ private fun TournamentMatchDetailSheet(
                         }
 
                         Column(
+                            modifier = Modifier.widthIn(min = 86.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 text = if (isFinished && match.homeScore != null && match.awayScore != null) {
-                                    "${match.homeScore}  -  ${match.awayScore}"
+                                    "${match.homeScore} - ${match.awayScore}"
                                 } else {
                                     "VS"
                                 },
                                 fontSize = if (isFinished) 28.sp else 22.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                             Surface(
                                 color = if (isFinished) Color(0xFF10B981).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(999.dp),
                             ) {
                                 Text(
-                                    text = if (isFinished) "KẾT THÚC (FT)" else "SẮP DIỄN RA",
+                                    text = if (isFinished) "KẾT THÚC" else "SẮP ĐÁ",
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (isFinished) Color(0xFF6EE7B7) else Color(0xFFE2E8F0),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                                 )
                             }
                         }
@@ -1281,7 +1288,7 @@ private fun TournamentMatchDetailSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            TeamMonogramBadge(teamName = match.awayTeamName, size = 44.dp, muted = homeWon)
+                            TeamMonogramBadge(teamName = match.awayTeamName, size = 46.dp, muted = homeWon)
                             Text(
                                 text = match.awayTeamName,
                                 fontSize = 13.5.sp,
@@ -1293,9 +1300,10 @@ private fun TournamentMatchDetailSheet(
                             )
                             if (awayStanding != null) {
                                 Text(
-                                    text = "#${awayStanding.rank} Bảng ${awayStanding.groupName} · ${awayStanding.points}đ",
-                                    fontSize = 10.5.sp,
+                                    text = "#${awayStanding.rank} · ${awayStanding.points}đ",
+                                    fontSize = 11.sp,
                                     color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
                                 )
                             }
                             TeamFormBadges(
@@ -1308,32 +1316,47 @@ private fun TournamentMatchDetailSheet(
                     }
 
                     // Ngày giờ & Địa điểm
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (match.scheduledAt.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(14.dp))
-                                Text(match.scheduledAt, fontSize = 11.5.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    if (match.scheduledAt.isNotBlank() || tournament.courtName.isNotBlank()) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (match.scheduledAt.isNotBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(14.dp))
+                                    Text(match.scheduledAt, fontSize = 11.5.sp, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1)
+                                }
                             }
-                        }
-                        if (tournament.courtName.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(14.dp))
-                                Text(tournament.courtName, fontSize = 11.5.sp, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (tournament.courtName.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color(0xFF93C5FD), modifier = Modifier.size(14.dp))
+                                    Text(
+                                        tournament.courtName,
+                                        fontSize = 11.5.sp,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 2. SO SÁNH CHỈ SỐ KIỂU WORLD CUP / HLTV (thanh tỉ lệ 2 chiều + đối đầu)
+            // 2. SO SÁNH CHỈ SỐ & ĐỐI ĐẦU
             if (homeStanding != null && awayStanding != null) {
                 val homeWinRate = if (homeStanding.played > 0) (homeStanding.won * 100 / homeStanding.played) else 0
                 val awayWinRate = if (awayStanding.played > 0) (awayStanding.won * 100 / awayStanding.played) else 0
+                val homeGd = homeStanding.goalsFor - homeStanding.goalsAgainst
+                val awayGd = awayStanding.goalsFor - awayStanding.goalsAgainst
                 val prevH2H = remember(tournament.matches, match.id, match.homeTeamId, match.awayTeamId) {
                     tournament.matches.filter { m ->
                         m.id != match.id &&
@@ -1343,21 +1366,46 @@ private fun TournamentMatchDetailSheet(
                     }
                 }
                 ProCard {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Thống kê đối đầu (World Cup / HLTV)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
-                        MatchStatBarRow("Điểm vòng bảng", homeStanding.points, awayStanding.points, "${homeStanding.points}", "${awayStanding.points}")
-                        MatchStatBarRow("Bàn thắng ghi được", homeStanding.goalsFor, awayStanding.goalsFor, "${homeStanding.goalsFor}", "${awayStanding.goalsFor}")
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("So sánh chỉ số & Đối đầu", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(ProColors.Primary))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(ProColors.Emerald))
+                            }
+                        }
+                        MatchStatBarRow("Điểm số", homeStanding.points, awayStanding.points, "${homeStanding.points}", "${awayStanding.points}")
+                        MatchStatBarRow("Bàn thắng", homeStanding.goalsFor, awayStanding.goalsFor, "${homeStanding.goalsFor}", "${awayStanding.goalsFor}")
+                        MatchStatBarRow(
+                            "Hiệu số (HS)",
+                            (homeGd + 20).coerceAtLeast(1),
+                            (awayGd + 20).coerceAtLeast(1),
+                            if (homeGd > 0) "+$homeGd" else "$homeGd",
+                            if (awayGd > 0) "+$awayGd" else "$awayGd",
+                        )
                         MatchStatBarRow("Tỉ lệ thắng", homeWinRate, awayWinRate, "$homeWinRate%", "$awayWinRate%")
                         if (prevH2H.isNotEmpty()) {
                             HorizontalDivider(color = ProColors.Border)
-                            Text("Lần gặp trước trong giải", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
+                            Text("Lịch sử gặp nhau trong giải", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
                             prevH2H.forEach { pm ->
-                                Text(
-                                    text = "• ${pm.homeTeamName} ${pm.homeScore} - ${pm.awayScore} ${pm.awayTeamName}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = ProColors.Ink,
-                                )
+                                Surface(
+                                    color = ProColors.Surface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "${pm.homeTeamName}  ${pm.homeScore} - ${pm.awayScore}  ${pm.awayTeamName}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = ProColors.Ink,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1367,24 +1415,35 @@ private fun TournamentMatchDetailSheet(
             // 3. THÔNG TIN ĐỘI TRƯỞNG & MÀU ÁO
             if (homeTeam != null || awayTeam != null) {
                 ProCard {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Thông tin 2 đội thi đấu", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             MatchTeamInfoBox(
                                 teamName = match.homeTeamName,
+                                accentColor = ProColors.Primary,
                                 captain = homeTeam?.captainName.orEmpty(),
                                 phone = homeTeam?.captainPhone.orEmpty(),
                                 note = homeTeam?.note.orEmpty(),
                                 checkedIn = homeTeam?.checkedIn == true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
                             MatchTeamInfoBox(
                                 teamName = match.awayTeamName,
+                                accentColor = ProColors.Emerald,
                                 captain = awayTeam?.captainName.orEmpty(),
                                 phone = awayTeam?.captainPhone.orEmpty(),
                                 note = awayTeam?.note.orEmpty(),
                                 checkedIn = awayTeam?.checkedIn == true,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
                         }
                     }
@@ -1395,7 +1454,7 @@ private fun TournamentMatchDetailSheet(
             if (isPlayable) {
                 Button(
                     onClick = { showScoreDialog = true },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
                 ) {
@@ -1483,6 +1542,7 @@ private fun MatchStatCompareRow(label: String, leftVal: String, rightVal: String
 @Composable
 private fun MatchTeamInfoBox(
     teamName: String,
+    accentColor: Color,
     captain: String,
     phone: String,
     note: String,
@@ -1491,29 +1551,43 @@ private fun MatchTeamInfoBox(
 ) {
     Surface(
         color = ProColors.Surface,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, ProColors.Border),
         modifier = modifier,
     ) {
-        Column(Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(teamName, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = ProColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(
+            Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(accentColor))
+                Text(teamName, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = ProColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             if (captain.isNotBlank()) {
                 Text("ĐT: $captain", fontSize = 11.sp, color = ProColors.SubInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (phone.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     Icon(Icons.Rounded.Phone, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(11.dp))
-                    Text(phone, fontSize = 11.sp, color = ProColors.Primary, fontWeight = FontWeight.Medium)
+                    Text(phone, fontSize = 11.sp, color = ProColors.Primary, fontWeight = FontWeight.Medium, maxLines = 1)
                 }
             }
             if (note.isNotBlank()) {
-                Text(note, fontSize = 10.5.sp, color = ProColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(note, fontSize = 10.5.sp, color = ProColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(
-                text = if (checkedIn) "✓ Đã check-in" else "Chưa check-in",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (checkedIn) ProColors.Emerald else ProColors.Muted,
-            )
+            Spacer(Modifier.weight(1f, fill = false))
+            Surface(
+                color = if (checkedIn) ProColors.EmeraldBg else Color(0xFFE2E8F0),
+                shape = RoundedCornerShape(6.dp),
+            ) {
+                Text(
+                    text = if (checkedIn) "✓ Đã check-in" else "Chưa check-in",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (checkedIn) ProColors.Emerald else ProColors.SubInk,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
     }
 }

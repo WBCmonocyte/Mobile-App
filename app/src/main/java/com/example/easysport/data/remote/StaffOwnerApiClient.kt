@@ -931,6 +931,50 @@ object StaffOwnerApiClient {
         }
     }
 
+    suspend fun getStaffInventoryTransactions(courtId: String? = null): Result<List<InventoryTransactionModel>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val query = if (!courtId.isNullOrBlank()) "?courtId=${URLEncoder.encode(courtId, "UTF-8")}" else ""
+            val (code, body) = send("GET", "${baseUrl()}/api/staff/inventory/transactions$query", null)
+            val arr = extractDataArray(code, body, "Không thể tải lịch sử kho")
+            val list = mutableListOf<InventoryTransactionModel>()
+            for (i in 0 until arr.length()) {
+                list.add(parseInventoryTransaction(arr.getJSONObject(i)))
+            }
+            list
+        }
+    }
+
+    suspend fun staffRestockInventory(itemId: String, quantity: Int, note: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("quantity", quantity)
+                put("note", note)
+            }
+            val (code, body) = send("POST", "${baseUrl()}/api/staff/inventory/$itemId/restock", payload.toString())
+            val obj = JSONObject(body)
+            if (code !in 200..299 || !obj.optBoolean("success", false)) {
+                throw Exception(obj.optString("message", "Không thể nhập hàng vào kho"))
+            }
+            obj.optString("message", "Đã nhập hàng thành công")
+        }
+    }
+
+    suspend fun staffAdjustInventory(itemId: String, mode: String, quantity: Int, note: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("mode", mode)
+                put("quantity", quantity)
+                put("note", note)
+            }
+            val (code, body) = send("POST", "${baseUrl()}/api/staff/inventory/$itemId/adjust", payload.toString())
+            val obj = JSONObject(body)
+            if (code !in 200..299 || !obj.optBoolean("success", false)) {
+                throw Exception(obj.optString("message", "Không thể cập nhật kiểm kê kho"))
+            }
+            obj.optString("message", "Đã cập nhật kho thành công")
+        }
+    }
+
     suspend fun getOwnerInventory(courtId: String? = null): Result<OwnerInventoryData> = withContext(Dispatchers.IO) {
         runCatching {
             val query = if (!courtId.isNullOrBlank() && courtId != "ALL") {
