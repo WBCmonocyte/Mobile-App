@@ -42,6 +42,58 @@ import com.example.easysport.data.model.TournamentMatchItem
 import com.example.easysport.ui.staff.EmptyStateCard
 import kotlin.math.abs
 
+private fun computeTeamForm(teamId: String, matches: List<TournamentMatchItem>): List<String> {
+    if (teamId.isBlank()) return emptyList()
+    return matches
+        .filter {
+            it.status.equals("FINISHED", ignoreCase = true) &&
+                it.homeScore != null && it.awayScore != null &&
+                (it.homeTeamId == teamId || it.awayTeamId == teamId)
+        }
+        .takeLast(5)
+        .map { m ->
+            val isHome = m.homeTeamId == teamId
+            val myScore = if (isHome) m.homeScore!! else m.awayScore!!
+            val oppScore = if (isHome) m.awayScore!! else m.homeScore!!
+            when {
+                myScore > oppScore -> "T"
+                myScore < oppScore -> "B"
+                else -> "H"
+            }
+        }
+}
+
+@Composable
+private fun TeamFormBadges(
+    form: List<String>,
+    darkSurface: Boolean = false,
+) {
+    if (form.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        form.forEach { res ->
+            val bg = when (res) {
+                "T" -> Color(0xFF10B981)
+                "B" -> Color(0xFFEF4444)
+                else -> if (darkSurface) Color(0xFF64748B) else Color(0xFF94A3B8)
+            }
+            Box(
+                modifier = Modifier
+                    .size(15.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(bg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = res,
+                    color = Color.White,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun TeamMonogramBadge(
     teamName: String,
@@ -338,7 +390,7 @@ fun TournamentStandingsContent(
                                     Spacer(Modifier.width(4.dp))
                                     TeamMonogramBadge(teamName = row.teamName, size = 24.dp)
                                     Spacer(Modifier.width(8.dp))
-                                    Column(Modifier.weight(1f)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = row.teamName,
                                             fontSize = 13.sp,
@@ -347,11 +399,20 @@ fun TournamentStandingsContent(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        Text(
-                                            text = "${row.won}T-${row.drawn}H-${row.lost}B · ${row.goalsFor}:${row.goalsAgainst}",
-                                            fontSize = 10.5.sp,
-                                            color = ProColors.Muted,
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Text(
+                                                text = "${row.goalsFor}:${row.goalsAgainst}",
+                                                fontSize = 10.5.sp,
+                                                color = ProColors.Muted,
+                                            )
+                                            val form = remember(row.teamId, tournament.matches) {
+                                                computeTeamForm(row.teamId, tournament.matches)
+                                            }
+                                            TeamFormBadges(form = form)
+                                        }
                                     }
                                     Text("${row.played}", Modifier.width(26.dp), fontSize = 12.5.sp, color = ProColors.SubInk, textAlign = TextAlign.Center)
                                     val hsStr = if (row.goalDiff > 0) "+${row.goalDiff}" else "${row.goalDiff}"
@@ -1155,6 +1216,12 @@ private fun TournamentMatchDetailSheet(
                                     color = Color(0xFFCBD5E1),
                                 )
                             }
+                            TeamFormBadges(
+                                form = remember(match.homeTeamId, tournament.matches) {
+                                    computeTeamForm(match.homeTeamId, tournament.matches)
+                                },
+                                darkSurface = true,
+                            )
                         }
 
                         Column(
@@ -1207,6 +1274,12 @@ private fun TournamentMatchDetailSheet(
                                     color = Color(0xFFCBD5E1),
                                 )
                             }
+                            TeamFormBadges(
+                                form = remember(match.awayTeamId, tournament.matches) {
+                                    computeTeamForm(match.awayTeamId, tournament.matches)
+                                },
+                                darkSurface = true,
+                            )
                         }
                     }
 
@@ -1233,18 +1306,36 @@ private fun TournamentMatchDetailSheet(
                 }
             }
 
-            // 2. SO SÁNH PHONG ĐỘ 2 ĐỘI (nếu có thống kê vòng bảng)
+            // 2. SO SÁNH CHỈ SỐ KIỂU WORLD CUP / HLTV (thanh tỉ lệ 2 chiều + đối đầu)
             if (homeStanding != null && awayStanding != null) {
+                val homeWinRate = if (homeStanding.played > 0) (homeStanding.won * 100 / homeStanding.played) else 0
+                val awayWinRate = if (awayStanding.played > 0) (awayStanding.won * 100 / awayStanding.played) else 0
+                val prevH2H = remember(tournament.matches, match.id, match.homeTeamId, match.awayTeamId) {
+                    tournament.matches.filter { m ->
+                        m.id != match.id &&
+                            m.status.equals("FINISHED", ignoreCase = true) &&
+                            ((m.homeTeamId == match.homeTeamId && m.awayTeamId == match.awayTeamId) ||
+                                (m.homeTeamId == match.awayTeamId && m.awayTeamId == match.homeTeamId))
+                    }
+                }
                 ProCard {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("So sánh phong độ giải", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
-                        MatchStatCompareRow("Điểm vòng bảng", "${homeStanding.points}", "${awayStanding.points}")
-                        MatchStatCompareRow("Thắng - Hòa - Bại", "${homeStanding.won}-${homeStanding.drawn}-${homeStanding.lost}", "${awayStanding.won}-${awayStanding.drawn}-${awayStanding.lost}")
-                        MatchStatCompareRow(
-                            "Hiệu số bàn thắng",
-                            if (homeStanding.goalDiff > 0) "+${homeStanding.goalDiff}" else "${homeStanding.goalDiff}",
-                            if (awayStanding.goalDiff > 0) "+${awayStanding.goalDiff}" else "${awayStanding.goalDiff}",
-                        )
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Thống kê đối đầu (World Cup / HLTV)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
+                        MatchStatBarRow("Điểm vòng bảng", homeStanding.points, awayStanding.points, "${homeStanding.points}", "${awayStanding.points}")
+                        MatchStatBarRow("Bàn thắng ghi được", homeStanding.goalsFor, awayStanding.goalsFor, "${homeStanding.goalsFor}", "${awayStanding.goalsFor}")
+                        MatchStatBarRow("Tỉ lệ thắng", homeWinRate, awayWinRate, "$homeWinRate%", "$awayWinRate%")
+                        if (prevH2H.isNotEmpty()) {
+                            HorizontalDivider(color = ProColors.Border)
+                            Text("Lần gặp trước trong giải", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
+                            prevH2H.forEach { pm ->
+                                Text(
+                                    text = "• ${pm.homeTeamName} ${pm.homeScore} - ${pm.awayScore} ${pm.awayTeamName}",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ProColors.Ink,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1305,6 +1396,50 @@ private fun TournamentMatchDetailSheet(
                 onSaveScore(hs, aScore)
             },
         )
+    }
+}
+
+@Composable
+private fun MatchStatBarRow(
+    label: String,
+    leftNum: Int,
+    rightNum: Int,
+    leftText: String,
+    rightText: String,
+) {
+    val total = (leftNum + rightNum).coerceAtLeast(1)
+    val leftRatio = (leftNum.toFloat() / total.toFloat()).coerceIn(0.08f, 0.92f)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(leftText, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = ProColors.Primary)
+            Text(label, fontSize = 11.5.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
+            Text(rightText, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = ProColors.Emerald)
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(ProColors.Surface),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(leftRatio)
+                    .fillMaxHeight()
+                    .background(ProColors.Primary),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f - leftRatio)
+                    .fillMaxHeight()
+                    .background(ProColors.Emerald),
+            )
+        }
     }
 }
 
