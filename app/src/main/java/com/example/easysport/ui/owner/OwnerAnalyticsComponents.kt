@@ -127,6 +127,28 @@ internal fun OwnerAnalyticsScreen(
         else -> "Tất cả thời gian"
     }
 
+    val today = remember { LocalDate.now() }
+    val periodSubLabel = remember(selectedPeriod, customStartDate, customEndDate) {
+        when (selectedPeriod) {
+            "TODAY" -> today.format(fullFmt)
+            "WEEK" -> {
+                val ws = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                "${ws.format(shortFmt)} – ${ws.plusDays(6).format(fullFmt)}"
+            }
+            "MONTH" -> {
+                val ms = today.withDayOfMonth(1)
+                val me = today.withDayOfMonth(today.lengthOfMonth())
+                "${ms.format(shortFmt)} – ${me.format(fullFmt)}"
+            }
+            "CUSTOM" -> {
+                val s = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val e = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                if (s != null && e != null) "${s.format(fullFmt)} – ${e.format(fullFmt)}" else customRangeLabel
+            }
+            else -> "Toàn bộ lịch sử giao dịch"
+        }
+    }
+
     val peakHour = remember(overview.hourlyStats) {
         overview.hourlyStats.maxByOrNull { it.revenue }?.takeIf { it.revenue > 0L }
     }
@@ -135,58 +157,75 @@ internal fun OwnerAnalyticsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Period Filter Bar + Custom Date Range Picker Chip
+        // 1. Unified Single-Row Period Selector Bar (no awkward horizontal scrolling)
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val periods = listOf(
-                    "ALL" to "Tất cả",
-                    "TODAY" to "Hôm nay",
-                    "WEEK" to "Tuần này",
-                    "MONTH" to "Tháng này",
-                )
-                items(periods) { (key, label) ->
-                    val active = selectedPeriod == key
-                    FilterChip(
-                        selected = active,
-                        onClick = { onSelectPeriod(key) },
-                        label = {
+            Surface(
+                onClick = { showDateRangeDialog = true },
+                color = Color.White,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, ProColors.Border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ProColors.PrimarySoft),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.DateRange,
+                            contentDescription = null,
+                            tint = ProColors.Primary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = if (selectedPeriod == "CUSTOM") "Khoảng tùy chọn" else periodLabel,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ProColors.Ink,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = periodSubLabel,
+                            fontSize = 11.5.sp,
+                            color = ProColors.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Surface(
+                        color = ProColors.PrimarySoft,
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
-                                label,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                "Chọn kỳ",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ProColors.Primary,
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.Primary,
-                            selectedLabelColor = Color.White,
-                        ),
-                    )
-                }
-                item {
-                    val customActive = selectedPeriod == "CUSTOM"
-                    FilterChip(
-                        selected = customActive,
-                        onClick = { showDateRangeDialog = true },
-                        leadingIcon = {
                             Icon(
-                                Icons.Rounded.DateRange,
+                                Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = null,
+                                tint = ProColors.Primary,
                                 modifier = Modifier.size(16.dp),
-                                tint = if (customActive) Color.White else ProColors.Primary,
                             )
-                        },
-                        label = {
-                            Text(
-                                if (customActive) customRangeLabel else "Chọn khoảng ngày",
-                                fontSize = 12.5.sp,
-                                fontWeight = if (customActive) FontWeight.Bold else FontWeight.SemiBold,
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.Primary,
-                            selectedLabelColor = Color.White,
-                        ),
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -844,12 +883,17 @@ internal fun OwnerAnalyticsScreen(
 
     if (showDateRangeDialog) {
         AnalyticsDateRangeBottomSheet(
+            selectedPeriod = selectedPeriod,
             initialStart = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 ?: LocalDate.now().minusDays(6),
             initialEnd = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
                 ?: LocalDate.now(),
             onDismiss = { showDateRangeDialog = false },
-            onApply = { sDate, eDate ->
+            onSelectQuickPeriod = { periodKey ->
+                showDateRangeDialog = false
+                onSelectPeriod(periodKey)
+            },
+            onApplyCustomRange = { sDate, eDate ->
                 showDateRangeDialog = false
                 onSelectCustomRange(sDate.toString(), eDate.toString())
             },
@@ -860,10 +904,12 @@ internal fun OwnerAnalyticsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AnalyticsDateRangeBottomSheet(
+    selectedPeriod: String,
     initialStart: LocalDate,
     initialEnd: LocalDate,
     onDismiss: () -> Unit,
-    onApply: (LocalDate, LocalDate) -> Unit,
+    onSelectQuickPeriod: (String) -> Unit,
+    onApplyCustomRange: (LocalDate, LocalDate) -> Unit,
 ) {
     var startDate by remember { mutableStateOf(initialStart) }
     var endDate by remember { mutableStateOf(if (initialEnd.isBefore(initialStart)) initialStart else initialEnd) }
@@ -884,67 +930,69 @@ private fun AnalyticsDateRangeBottomSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            Text(
+                "Chọn kỳ báo cáo",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ProColors.Ink,
+            )
+
+            // 1-Tap Quick Period Grid (2 rows x 3 cols — zero horizontal scrolling!)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickPeriodTile("Tất cả", selectedPeriod == "ALL", Modifier.weight(1f)) {
+                        onSelectQuickPeriod("ALL")
+                    }
+                    QuickPeriodTile("Hôm nay", selectedPeriod == "TODAY", Modifier.weight(1f)) {
+                        onSelectQuickPeriod("TODAY")
+                    }
+                    QuickPeriodTile("Tuần này", selectedPeriod == "WEEK", Modifier.weight(1f)) {
+                        onSelectQuickPeriod("WEEK")
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickPeriodTile("Tháng này", selectedPeriod == "MONTH", Modifier.weight(1f)) {
+                        onSelectQuickPeriod("MONTH")
+                    }
+                    QuickPeriodTile(
+                        "7 ngày qua",
+                        selectedPeriod == "CUSTOM" && startDate == today.minusDays(6) && endDate == today,
+                        Modifier.weight(1f),
+                    ) {
+                        onApplyCustomRange(today.minusDays(6), today)
+                    }
+                    QuickPeriodTile(
+                        "30 ngày qua",
+                        selectedPeriod == "CUSTOM" && startDate == today.minusDays(29) && endDate == today,
+                        Modifier.weight(1f),
+                    ) {
+                        onApplyCustomRange(today.minusDays(29), today)
+                    }
+                }
+            }
+
+            HorizontalDivider(color = ProColors.Border)
+
+            // Custom Date Range Section
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(
-                        "Chọn khoảng thời gian",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = ProColors.Ink,
-                    )
-                    Text(
-                        "Lọc nhanh hoặc chọn từng ngày bắt đầu & kết thúc",
-                        fontSize = 12.sp,
-                        color = ProColors.Muted,
-                    )
-                }
+                Text(
+                    "Hoặc chọn khoảng ngày tùy chỉnh",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ProColors.Ink,
+                )
                 ProStatusDotPill(
                     text = "$daysCount ngày",
                     dotColor = ProColors.Primary,
                     textColor = ProColors.Primary,
                     bgColor = ProColors.PrimarySoft,
                 )
-            }
-
-            // Quick Presets
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val presets = listOf(
-                    Triple("7 ngày qua", today.minusDays(6), today),
-                    Triple("14 ngày qua", today.minusDays(13), today),
-                    Triple("30 ngày qua", today.minusDays(29), today),
-                    Triple(
-                        "Tháng trước",
-                        today.minusMonths(1).withDayOfMonth(1),
-                        today.withDayOfMonth(1).minusDays(1),
-                    ),
-                )
-                items(presets) { (label, pStart, pEnd) ->
-                    val selected = startDate == pStart && endDate == pEnd
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            startDate = pStart
-                            endDate = pEnd
-                        },
-                        label = {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.Primary,
-                            selectedLabelColor = Color.White,
-                        ),
-                    )
-                }
             }
 
             // Two Clean Clickable Date Fields: Từ ngày -> Đến ngày
@@ -986,17 +1034,17 @@ private fun AnalyticsDateRangeBottomSheet(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, ProColors.Border),
                 ) {
-                    Text("Hủy", fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
+                    Text("Đóng", fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
                 }
                 Button(
-                    onClick = { onApply(startDate, endDate) },
+                    onClick = { onApplyCustomRange(startDate, endDate) },
                     modifier = Modifier
                         .weight(1.4f)
                         .height(46.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
                 ) {
-                    Text("Áp dụng bộ lọc", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Áp dụng khoảng ngày", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
@@ -1039,6 +1087,33 @@ private fun AnalyticsDateRangeBottomSheet(
             DatePicker(
                 state = pickerState,
                 showModeToggle = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickPeriodTile(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(40.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) ProColors.Primary else ProColors.Surface,
+        border = BorderStroke(1.dp, if (selected) ProColors.Primary else ProColors.Border),
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+            Text(
+                text = label,
+                fontSize = 12.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (selected) Color.White else ProColors.Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
