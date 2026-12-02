@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
@@ -842,72 +843,250 @@ internal fun OwnerAnalyticsScreen(
     }
 
     if (showDateRangeDialog) {
-        val initialStartMs = remember(customStartDate) {
-            val d = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                ?: LocalDate.now().minusDays(6)
-            d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        AnalyticsDateRangeBottomSheet(
+            initialStart = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: LocalDate.now().minusDays(6),
+            initialEnd = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: LocalDate.now(),
+            onDismiss = { showDateRangeDialog = false },
+            onApply = { sDate, eDate ->
+                showDateRangeDialog = false
+                onSelectCustomRange(sDate.toString(), eDate.toString())
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnalyticsDateRangeBottomSheet(
+    initialStart: LocalDate,
+    initialEnd: LocalDate,
+    onDismiss: () -> Unit,
+    onApply: (LocalDate, LocalDate) -> Unit,
+) {
+    var startDate by remember { mutableStateOf(initialStart) }
+    var endDate by remember { mutableStateOf(if (initialEnd.isBefore(initialStart)) initialStart else initialEnd) }
+    var pickingTarget by remember { mutableStateOf<String?>(null) } // "START" | "END" | null
+    val fullFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+    val today = remember { LocalDate.now() }
+    val daysCount = remember(startDate, endDate) {
+        (java.time.temporal.ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        "Chọn khoảng thời gian",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ProColors.Ink,
+                    )
+                    Text(
+                        "Lọc nhanh hoặc chọn từng ngày bắt đầu & kết thúc",
+                        fontSize = 12.sp,
+                        color = ProColors.Muted,
+                    )
+                }
+                ProStatusDotPill(
+                    text = "$daysCount ngày",
+                    dotColor = ProColors.Primary,
+                    textColor = ProColors.Primary,
+                    bgColor = ProColors.PrimarySoft,
+                )
+            }
+
+            // Quick Presets
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val presets = listOf(
+                    Triple("7 ngày qua", today.minusDays(6), today),
+                    Triple("14 ngày qua", today.minusDays(13), today),
+                    Triple("30 ngày qua", today.minusDays(29), today),
+                    Triple(
+                        "Tháng trước",
+                        today.minusMonths(1).withDayOfMonth(1),
+                        today.withDayOfMonth(1).minusDays(1),
+                    ),
+                )
+                items(presets) { (label, pStart, pEnd) ->
+                    val selected = startDate == pStart && endDate == pEnd
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            startDate = pStart
+                            endDate = pEnd
+                        },
+                        label = {
+                            Text(
+                                label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ProColors.Primary,
+                            selectedLabelColor = Color.White,
+                        ),
+                    )
+                }
+            }
+
+            // Two Clean Clickable Date Fields: Từ ngày -> Đến ngày
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DateRangeFieldCard(
+                    label = "Từ ngày",
+                    value = startDate.format(fullFmt),
+                    onClick = { pickingTarget = "START" },
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = ProColors.Muted,
+                    modifier = Modifier.size(18.dp),
+                )
+                DateRangeFieldCard(
+                    label = "Đến ngày",
+                    value = endDate.format(fullFmt),
+                    onClick = { pickingTarget = "END" },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            // Action Buttons
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, ProColors.Border),
+                ) {
+                    Text("Hủy", fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
+                }
+                Button(
+                    onClick = { onApply(startDate, endDate) },
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                ) {
+                    Text("Áp dụng bộ lọc", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
         }
-        val initialEndMs = remember(customEndDate) {
-            val d = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                ?: LocalDate.now()
-            d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }
-        val rangeState = rememberDateRangePickerState(
-            initialSelectedStartDateMillis = initialStartMs,
-            initialSelectedEndDateMillis = initialEndMs,
+    }
+
+    if (pickingTarget != null) {
+        val isStart = pickingTarget == "START"
+        val current = if (isStart) startDate else endDate
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = current.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         )
         DatePickerDialog(
-            onDismissRequest = { showDateRangeDialog = false },
+            onDismissRequest = { pickingTarget = null },
             confirmButton = {
                 TextButton(
-                    enabled = rangeState.selectedStartDateMillis != null,
                     onClick = {
-                        val sMs = rangeState.selectedStartDateMillis ?: return@TextButton
-                        val eMs = rangeState.selectedEndDateMillis ?: sMs
-                        val sDate = Instant.ofEpochMilli(sMs).atZone(ZoneOffset.UTC).toLocalDate()
-                        val eDate = Instant.ofEpochMilli(eMs).atZone(ZoneOffset.UTC).toLocalDate()
-                        showDateRangeDialog = false
-                        onSelectCustomRange(sDate.toString(), eDate.toString())
+                        val ms = pickerState.selectedDateMillis
+                        if (ms != null) {
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            if (isStart) {
+                                startDate = picked
+                                if (endDate.isBefore(picked)) endDate = picked
+                            } else {
+                                endDate = picked
+                                if (startDate.isAfter(picked)) startDate = picked
+                            }
+                        }
+                        pickingTarget = null
                     },
                 ) {
-                    Text("Áp dụng", fontWeight = FontWeight.Bold, color = ProColors.Primary)
+                    Text("Chọn", fontWeight = FontWeight.Bold, color = ProColors.Primary)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDateRangeDialog = false }) {
-                    Text("Hủy")
+                TextButton(onClick = { pickingTarget = null }) {
+                    Text("Đóng")
                 }
             },
         ) {
-            DateRangePicker(
-                state = rangeState,
-                modifier = Modifier.height(480.dp),
-                title = {
-                    Text(
-                        "Chọn khoảng thời gian thống kê",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ProColors.Ink,
-                        modifier = Modifier.padding(start = 20.dp, top = 14.dp, end = 16.dp),
-                    )
-                },
-                headline = {
-                    val sText = rangeState.selectedStartDateMillis?.let {
-                        Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(fullFmt)
-                    } ?: "Từ ngày"
-                    val eText = rangeState.selectedEndDateMillis?.let {
-                        Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().format(fullFmt)
-                    } ?: "Đến ngày"
-                    Text(
-                        "$sText  →  $eText",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = ProColors.Primary,
-                        modifier = Modifier.padding(start = 20.dp, bottom = 10.dp, end = 16.dp),
-                    )
-                },
+            DatePicker(
+                state = pickerState,
                 showModeToggle = false,
             )
+        }
+    }
+}
+
+@Composable
+private fun DateRangeFieldCard(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = ProColors.Surface,
+        border = BorderStroke(1.dp, ProColors.Border),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ProColors.PrimarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = ProColors.Primary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(label, fontSize = 11.sp, color = ProColors.Muted)
+                Text(
+                    value,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ProColors.Ink,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
