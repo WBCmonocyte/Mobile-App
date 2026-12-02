@@ -489,6 +489,19 @@ fun TournamentMatchesContent(
         tournament.matches.filter { !it.stage.equals("GROUP", ignoreCase = true) }
     }
     val hasKnockoutMatches = knockoutMatches.isNotEmpty()
+    val anyMatchFinished = remember(tournament.matches) {
+        tournament.matches.any { it.status.equals("FINISHED", ignoreCase = true) }
+    }
+    val anyKnockoutFinished = remember(knockoutMatches) {
+        knockoutMatches.any { it.status.equals("FINISHED", ignoreCase = true) }
+    }
+    val showDrawButton = canManageSchedule && onGenerateSchedule != null && !anyMatchFinished
+    val showPlayoffsButton = canManageSchedule &&
+        tournament.formatType.equals("GROUP_KNOCKOUT", ignoreCase = true) &&
+        hasGroupMatches &&
+        onAdvanceKnockout != null &&
+        !anyKnockoutFinished &&
+        tournament.championName.isBlank()
     val distinctGroups = remember(tournament.matches) {
         tournament.matches.mapNotNull { it.groupName.takeIf { g -> g.isNotBlank() } }.distinct().sorted()
     }
@@ -512,31 +525,33 @@ fun TournamentMatchesContent(
             }
         }
 
-        if (canManageSchedule && onGenerateSchedule != null) {
+        if (showDrawButton || showPlayoffsButton) {
             item {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = {
-                            if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
-                        },
-                        modifier = Modifier.weight(1f).height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
-                        contentPadding = PaddingValues(horizontal = 10.dp),
-                    ) {
-                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (tournament.matches.isEmpty()) "Bốc thăm & Tạo lịch" else "Bốc thăm lại",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
+                    if (showDrawButton && onGenerateSchedule != null) {
+                        Button(
+                            onClick = {
+                                if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
+                            },
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
+                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (tournament.matches.isEmpty()) "Bốc thăm & Tạo lịch" else "Bốc thăm lại",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                    if (tournament.formatType.equals("GROUP_KNOCKOUT", ignoreCase = true) && hasGroupMatches && onAdvanceKnockout != null) {
+                    if (showPlayoffsButton && onAdvanceKnockout != null) {
                         OutlinedButton(
                             onClick = {
                                 if (!hasKnockoutMatches) onAdvanceKnockout() else confirmAdvanceKnockout = true
