@@ -4,6 +4,8 @@ import com.easysport.entity.Booking;
 import com.easysport.entity.Court;
 import com.easysport.entity.Payment;
 import com.easysport.entity.Tournament;
+import com.easysport.entity.TournamentMatch;
+import com.easysport.entity.TournamentTeam;
 import com.easysport.entity.User;
 import com.easysport.entity.UserNotification;
 import com.easysport.repository.BookingRepository;
@@ -255,6 +257,47 @@ class NotificationServiceTest {
                         && n.getType().equals("TOURNAMENT")
                         && n.getDedupKey().equals("TOURNAMENT:t1:u1")
                         && n.getTitle().contains("Giải Bóng Đá Mùa Đông")
+        ));
+    }
+
+    @Test
+    void notifyTournamentMatchesForParticipants_sendsScheduleToBothCaptains() {
+        Court court = new Court();
+        court.setName("Sân Thành Phát");
+        Tournament tournament = new Tournament(
+                "t1", court, "Giải mùa đông",
+                LocalDateTime.of(2026, 12, 1, 8, 0),
+                LocalDateTime.of(2026, 12, 1, 18, 0),
+                8, false
+        );
+        TournamentTeam home = new TournamentTeam();
+        home.setId("team-home");
+        home.setCaptainUserId("u1");
+        TournamentTeam away = new TournamentTeam();
+        away.setId("team-away");
+        away.setCaptainUserId("u2");
+        TournamentMatch match = new TournamentMatch();
+        match.setId("match-1");
+        match.setHomeTeamId("team-home");
+        match.setHomeTeamName("Đội nhà");
+        match.setAwayTeamId("team-away");
+        match.setAwayTeamName("Đội khách");
+        match.setScheduledAt("01/12 · 08:00");
+        when(notifRepo.existsByDedupKey(anyString())).thenReturn(false);
+        when(notifRepo.save(any(UserNotification.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.notifyTournamentMatchesForParticipants(tournament, List.of(home, away), List.of(match));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(UserNotification.class);
+        verify(notifRepo, times(2)).save(captor.capture());
+        assertEquals(
+                java.util.Set.of("u1", "u2"),
+                captor.getAllValues().stream().map(UserNotification::getUserId).collect(java.util.stream.Collectors.toSet())
+        );
+        assertTrue(captor.getAllValues().stream().allMatch(n ->
+                n.getType().equals("TOURNAMENT_MATCH")
+                        && n.getBody().contains("01/12 · 08:00")
+                        && n.getBody().contains("Đội nhà gặp Đội khách")
         ));
     }
 }

@@ -798,11 +798,30 @@ object PaymentApiClient {
                     startsAt = obj.optString("startsAt", ""),
                     endsAt = obj.optString("endsAt", ""),
                     maxTeams = obj.optInt("maxTeams", 0),
-                    isDemo = obj.optBoolean("isDemo", false)
+                    isDemo = obj.optBoolean("isDemo", false),
+                    registeredTeamsCount = obj.optInt("registeredTeamsCount", 0),
+                    entryFee = obj.optInt("entryFee", 0),
+                    prizePool = obj.optString("prizePool", ""),
+                    description = obj.optString("description", ""),
+                    sportType = obj.optString("sportType", "FOOTBALL"),
+                    formatType = obj.optString("formatType", "KNOCKOUT"),
+                    alreadyRegistered = obj.optBoolean("alreadyRegistered", false)
                 )
             )
         }
         result
+    }
+
+    suspend fun registerForTournament(tournamentId: String, teamName: String) = withContext(Dispatchers.IO) {
+        val payload = JSONObject().put("teamName", teamName.trim())
+        val (code, response) = sendHttpRequest(
+            method = "POST",
+            urlStr = "$baseUrl/api/tournaments/$tournamentId/register",
+            body = payload.toString()
+        )
+        if (code !in 200..299) {
+            throw IllegalStateException(parseErrorMessage(response, "Không thể đăng ký giải đấu."))
+        }
     }
 
     // ── Notifications ────────────────────────────────────────────────────────
@@ -859,18 +878,18 @@ object PaymentApiClient {
 
     private fun parseNotification(obj: org.json.JSONObject): com.example.easysport.ui.home.AppNotification {
         val rawType = obj.optString("type", "SYSTEM").trim().uppercase()
-        val type = when (rawType) {
-            "BOOKING_CONFIRMED", "RECURRING_CONFIRMED", "RECURRING_RESCHEDULED", "RECURRING_MAKEUP" ->
+        val type = when {
+            rawType in setOf("BOOKING_CONFIRMED", "RECURRING_CONFIRMED", "RECURRING_RESCHEDULED", "RECURRING_MAKEUP") ->
                 com.example.easysport.ui.home.NotificationType.BOOKING
-            "PAYMENT_RECEIVED", "WALLET_REFUND" ->
+            rawType in setOf("PAYMENT_RECEIVED", "WALLET_REFUND") ->
                 com.example.easysport.ui.home.NotificationType.PAYMENT
-            "REMINDER_1H", "REMINDER_2H" ->
+            rawType in setOf("REMINDER_1H", "REMINDER_2H") ->
                 com.example.easysport.ui.home.NotificationType.REMINDER
-            "TOURNAMENT" ->
+            rawType.startsWith("TOURNAMENT") ->
                 com.example.easysport.ui.home.NotificationType.TOURNAMENT
-            "HOLD_EXPIRED" ->
+            rawType == "HOLD_EXPIRED" ->
                 com.example.easysport.ui.home.NotificationType.EXPIRED
-            "SYSTEM", "WEATHER_POSTPONED" ->
+            rawType in setOf("SYSTEM", "WEATHER_POSTPONED") ->
                 com.example.easysport.ui.home.NotificationType.SYSTEM
             else ->
                 com.example.easysport.ui.home.NotificationType.SYSTEM

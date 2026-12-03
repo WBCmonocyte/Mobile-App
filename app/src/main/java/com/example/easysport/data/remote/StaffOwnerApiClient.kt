@@ -1554,6 +1554,12 @@ object StaffOwnerApiClient {
             put("formatType", formatType)
         }
         val (code, text) = send("POST", "${baseUrl()}/api/owner/tournaments", payload.toString())
+        if (code == 404) {
+            throw IllegalStateException(
+                "Backend đang chạy phiên bản cũ, chưa có API tạo giải đấu. " +
+                    "Hãy triển khai/cập nhật backend mới nhất rồi thử lại (HTTP 404)."
+            )
+        }
         parseTournament(extractDataObject(code, text, "Không thể tạo giải đấu"))
     }
 

@@ -23,6 +23,9 @@ public class TournamentTeam {
     @Column(name = "captain_phone", length = 40)
     private String captainPhone;
 
+    @Column(name = "captain_user_id", length = 50)
+    private String captainUserId;
+
     @Column(name = "fee_paid", nullable = false)
     private Boolean feePaid = false;
 
@@ -65,6 +68,9 @@ public class TournamentTeam {
 
     public String getCaptainPhone() { return captainPhone; }
     public void setCaptainPhone(String captainPhone) { this.captainPhone = captainPhone; }
+
+    public String getCaptainUserId() { return captainUserId; }
+    public void setCaptainUserId(String captainUserId) { this.captainUserId = captainUserId; }
 
     public Boolean getFeePaid() { return feePaid; }
     public void setFeePaid(Boolean feePaid) { this.feePaid = feePaid; }
