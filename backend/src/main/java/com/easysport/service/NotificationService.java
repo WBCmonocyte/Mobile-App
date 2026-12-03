@@ -4,6 +4,8 @@ import com.easysport.entity.Booking;
 import com.easysport.entity.Payment;
 import com.easysport.entity.RecurringPackage;
 import com.easysport.entity.Tournament;
+import com.easysport.entity.TournamentMatch;
+import com.easysport.entity.TournamentTeam;
 import com.easysport.entity.User;
 import com.easysport.entity.UserNotification;
 import com.easysport.repository.BookingRepository;
@@ -271,6 +273,47 @@ public class NotificationService {
                     now
             ));
             existingKeys.add(dedupKey);
+        }
+    }
+
+    @Transactional
+    public void notifyTournamentMatchesForParticipants(
+            Tournament tournament,
+            List<TournamentTeam> teams,
+            List<TournamentMatch> matches
+    ) {
+        if (tournament == null || teams == null || matches == null) return;
+        java.util.Map<String, TournamentTeam> teamsById = new java.util.HashMap<>();
+        for (TournamentTeam team : teams) {
+            teamsById.put(team.getId(), team);
+        }
+
+        String courtName = tournament.getCourt() != null && tournament.getCourt().getName() != null
+                ? tournament.getCourt().getName() : "Sân thi đấu";
+        for (TournamentMatch match : matches) {
+            if (match.getScheduledAt() == null || match.getScheduledAt().isBlank()) continue;
+            Set<String> participantIds = new HashSet<>();
+            TournamentTeam home = teamsById.get(match.getHomeTeamId());
+            TournamentTeam away = teamsById.get(match.getAwayTeamId());
+            if (home != null && home.getCaptainUserId() != null) participantIds.add(home.getCaptainUserId());
+            if (away != null && away.getCaptainUserId() != null) participantIds.add(away.getCaptainUserId());
+            if (participantIds.isEmpty()) continue;
+
+            String homeName = match.getHomeTeamName() != null ? match.getHomeTeamName() : "Đội chưa xác định";
+            String awayName = match.getAwayTeamName() != null ? match.getAwayTeamName() : "Đội chưa xác định";
+            String body = String.format(
+                    "Giải \"%s\": %s gặp %s vào %s tại %s. Lịch được công bố trước trận để đội chuẩn bị.",
+                    tournament.getTitle(), homeName, awayName, match.getScheduledAt(), courtName);
+            for (String userId : participantIds) {
+                createNotification(
+                        userId,
+                        "TOURNAMENT_MATCH",
+                        "Đã có lịch thi đấu giải " + tournament.getTitle(),
+                        body,
+                        null,
+                        "TOURNAMENT_MATCH:" + match.getId() + ":" + userId
+                );
+            }
         }
     }
 

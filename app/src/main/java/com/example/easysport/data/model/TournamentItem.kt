@@ -10,4 +10,11 @@ data class TournamentItem(
     val endsAt: String,
     val maxTeams: Int,
     val isDemo: Boolean,
+    val registeredTeamsCount: Int = 0,
+    val entryFee: Int = 0,
+    val prizePool: String = "",
+    val description: String = "",
+    val sportType: String = "FOOTBALL",
+    val formatType: String = "KNOCKOUT",
+    val alreadyRegistered: Boolean = false,
 )

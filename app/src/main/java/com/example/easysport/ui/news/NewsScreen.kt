@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.easysport.data.remote.PaymentApiClient
 import com.example.easysport.data.model.NewsItem
 import com.example.easysport.data.model.TournamentItem
 import com.example.easysport.ui.common.EsBottomBar
@@ -39,6 +40,7 @@ import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
+import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -50,8 +52,13 @@ fun NewsScreen(
     viewModel: NewsViewModel = viewModel(),
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val newsState by viewModel.newsState.collectAsStateWithLifecycle()
     val tournamentsState by viewModel.tournamentsState.collectAsStateWithLifecycle()
+    var tournamentToRegister by remember { mutableStateOf<TournamentItem?>(null) }
+    var teamName by remember { mutableStateOf("") }
+    var registrationError by remember { mutableStateOf<String?>(null) }
+    var isRegistering by remember { mutableStateOf(false) }
 
     val openBrowser: (String) -> Unit = { url ->
         try {
@@ -184,9 +191,43 @@ fun NewsScreen(
                             items(state.items, key = { it.id }) { tournament ->
                                 TournamentCard(
                                     item = tournament,
-                                    onCourtClick = { onCourtClick(tournament.courtId) }
+                                    onCourtClick = { onCourtClick(tournament.courtId) },
+                                    onRegisterClick = {
+                                        tournamentToRegister = tournament
+                                        teamName = ""
+                                        registrationError = null
+                                    }
                                 )
                             }
+                        }
+
+                        tournamentToRegister?.let { tournament ->
+                            TournamentRegistrationDialog(
+                                tournament = tournament,
+                                teamName = teamName,
+                                error = registrationError,
+                                isRegistering = isRegistering,
+                                onTeamNameChange = { teamName = it },
+                                onDismiss = {
+                                    if (!isRegistering) tournamentToRegister = null
+                                },
+                                onRegister = {
+                                    coroutineScope.launch {
+                                        isRegistering = true
+                                        registrationError = null
+                                        try {
+                                            PaymentApiClient.registerForTournament(tournament.id, teamName)
+                                            tournamentToRegister = null
+                                            viewModel.loadTournaments()
+                                            Toast.makeText(context, "Đăng ký giải đấu thành công.", Toast.LENGTH_SHORT).show()
+                                        } catch (e: Exception) {
+                                            registrationError = e.localizedMessage ?: "Không thể đăng ký giải đấu."
+                                        } finally {
+                                            isRegistering = false
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -324,6 +365,7 @@ private fun SectionHeader(
 private fun TournamentCard(
     item: TournamentItem,
     onCourtClick: () -> Unit,
+    onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -427,7 +469,7 @@ private fun TournamentCard(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Quy mô: Tối đa ${item.maxTeams} đội",
+                    text = "Đã đăng ký ${item.registeredTeamsCount}/${item.maxTeams} đội",
                     color = EsColors.Body,
                     fontSize = 12.sp
                 )
@@ -459,8 +501,101 @@ private fun TournamentCard(
                     fontWeight = FontWeight.SemiBold
                 )
             }
+
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onRegisterClick,
+                enabled = !item.alreadyRegistered && item.registeredTeamsCount < item.maxTeams,
+                border = BorderStroke(1.dp, EsColors.Primary),
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+            ) {
+                Text(
+                    text = when {
+                        item.alreadyRegistered -> "Đã đăng ký"
+                        item.registeredTeamsCount >= item.maxTeams -> "Đã đủ đội"
+                        else -> "Đăng ký online"
+                    },
+                    color = EsColors.Primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun TournamentRegistrationDialog(
+    tournament: TournamentItem,
+    teamName: String,
+    error: String?,
+    isRegistering: Boolean,
+    onTeamNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onRegister: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Đăng ký giải đấu", fontWeight = FontWeight.Bold, color = EsColors.Title)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tournament.title, fontWeight = FontWeight.SemiBold, color = EsColors.Title)
+                Text(
+                    "${tournament.courtName} · ${formatTournamentTime(tournament.startsAt, tournament.endsAt)}",
+                    color = EsColors.Body,
+                    fontSize = 13.sp
+                )
+                Text(
+                    if (tournament.entryFee > 0) "Lệ phí: ${tournament.entryFee} đ/đội"
+                    else "Miễn phí tham gia",
+                    color = EsColors.Body,
+                    fontSize = 13.sp
+                )
+                if (tournament.description.isNotBlank()) {
+                    Text(tournament.description, color = EsColors.Body, fontSize = 13.sp)
+                }
+                OutlinedTextField(
+                    value = teamName,
+                    onValueChange = onTeamNameChange,
+                    label = { Text("Tên đội") },
+                    singleLine = true,
+                    enabled = !isRegistering,
+                    isError = error != null,
+                    supportingText = error?.let { message -> { Text(message) } },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onRegister,
+                enabled = teamName.isNotBlank() && !isRegistering,
+                colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary)
+            ) {
+                if (isRegistering) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Xác nhận đăng ký")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isRegistering) {
+                Text("Để sau", color = EsColors.Body)
+            }
+        },
+        containerColor = Color.White
+    )
 }
 
 @Composable

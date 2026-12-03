@@ -6,6 +6,7 @@ import com.easysport.entity.InventoryItem;
 import com.easysport.entity.InventoryTransaction;
 import com.easysport.entity.Supplier;
 import com.easysport.entity.Tournament;
+import com.easysport.entity.TournamentMatch;
 import com.easysport.entity.TournamentTeam;
 import com.easysport.entity.User;
 import com.easysport.repository.CourtRepository;
@@ -689,6 +690,7 @@ public class OwnerSupplierTournamentController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chức năng lịch thi đấu chưa sẵn sàng.");
         }
         tournamentScheduleService.generateSchedule(t);
+        notifyTournamentMatchSchedule(t);
         return ResponseEntity.ok(ApiResponse.success("Đã bốc thăm & tạo lịch thi đấu thành công", toTournamentMap(t, LocalDateTime.now(clock))));
     }
 
@@ -704,7 +706,15 @@ public class OwnerSupplierTournamentController {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chức năng lịch thi đấu chưa sẵn sàng.");
         }
         tournamentScheduleService.advanceToKnockout(t);
+        notifyTournamentMatchSchedule(t);
         return ResponseEntity.ok(ApiResponse.success("Đã chốt vòng bảng & tạo nhánh loại trực tiếp", toTournamentMap(t, LocalDateTime.now(clock))));
+    }
+
+    private void notifyTournamentMatchSchedule(Tournament tournament) {
+        if (notificationService == null || tournamentMatchRepository == null) return;
+        List<TournamentTeam> teams = tournamentTeamRepository.findByTournamentIdOrderByCreatedAtAsc(tournament.getId());
+        List<TournamentMatch> matches = tournamentMatchRepository.findByTournamentIdOrderByMatchOrderAsc(tournament.getId());
+        notificationService.notifyTournamentMatchesForParticipants(tournament, teams, matches);
     }
 
     @PatchMapping("/tournaments/{id}/matches/{matchId}/score")
