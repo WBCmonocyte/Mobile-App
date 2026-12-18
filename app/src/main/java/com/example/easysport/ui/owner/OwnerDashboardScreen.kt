@@ -1831,12 +1831,36 @@ private fun OwnerBookingsScreen(overview: OwnerOverviewData?) {
         return
     }
     var filter by remember { mutableStateOf("ALL") }
-    val filteredBookings = remember(overview.bookings, filter) {
-        when (filter) {
-            "ACTIVE" -> overview.bookings.filter { it.status == "CHECKED_IN" }
-            "PAID" -> overview.bookings.filter { it.status in listOf("PAID", "DEPOSIT_PAID") }
-            "DONE" -> overview.bookings.filter { it.status == "COMPLETED" }
-            else -> overview.bookings
+    var selectedBranchId by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val branchOptions = remember(overview.branchRevenues) {
+        overview.branchRevenues.map { Triple(it.courtId, it.courtName, it.address.ifBlank { "${it.fieldCount} sân con" }) }
+    }
+    val branchScoped = remember(overview.bookings, selectedBranchId) {
+        if (selectedBranchId == null) overview.bookings
+        else overview.bookings.filter { it.courtId == selectedBranchId }
+    }
+    val activeCount = remember(branchScoped) { branchScoped.count { it.status == "CHECKED_IN" } }
+    val paidCount = remember(branchScoped) { branchScoped.count { it.status in listOf("PAID", "DEPOSIT_PAID") } }
+    val doneCount = remember(branchScoped) { branchScoped.count { it.status == "COMPLETED" } }
+
+    val filteredBookings = remember(branchScoped, filter, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        branchScoped.filter { b ->
+            val statusOk = when (filter) {
+                "ACTIVE" -> b.status == "CHECKED_IN"
+                "PAID" -> b.status in listOf("PAID", "DEPOSIT_PAID")
+                "DONE" -> b.status == "COMPLETED"
+                else -> true
+            }
+            val queryOk = q.isEmpty() ||
+                b.customerName.lowercase().contains(q) ||
+                b.customerPhone.lowercase().contains(q) ||
+                b.courtName.lowercase().contains(q) ||
+                b.fieldDetail.lowercase().contains(q) ||
+                b.id.lowercase().contains(q)
+            statusOk && queryOk
         }
     }
 
@@ -1844,14 +1868,93 @@ private fun OwnerBookingsScreen(overview: OwnerOverviewData?) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (branchOptions.isNotEmpty()) {
+            item {
+                OwnerBranchOptionSelectorBar(
+                    options = branchOptions,
+                    selectedId = selectedBranchId,
+                    allowAll = true,
+                    allLabel = "Tất cả chi nhánh",
+                    subtitleWhenAll = "Lọc đơn đặt sân theo từng cơ sở",
+                    actionLabel = "Đổi sân",
+                    onSelect = { selectedBranchId = it },
+                )
+            }
+        }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple("Tổng đơn", "${branchScoped.size}", ProColors.Ink),
+                    Triple("Đang đá", "$activeCount", ProColors.Emerald),
+                    Triple("Đã cọc/TT", "$paidCount", ProColors.Primary),
+                    Triple("Hoàn tất", "$doneCount", ProColors.SubInk),
+                ).forEach { (label, value, color) ->
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ProColors.Border),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(value, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = color)
+                            Text(label, fontSize = 10.5.sp, color = ProColors.Muted, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Tìm tên khách, SĐT, sân hoặc mã đơn...", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = ProColors.Muted) },
+                trailingIcon = {
+                    if (searchQuery.isNotBlank()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = ProColors.Muted)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ProColors.Primary,
+                    unfocusedBorderColor = ProColors.Border,
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         item {
             Column {
                 ProSectionHeader("Danh sách đơn đặt sân (${filteredBookings.size})")
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val filters = listOf("ALL" to "Tất cả", "ACTIVE" to "Đang đá", "PAID" to "Đã đặt/cọc", "DONE" to "Hoàn tất")
+                    val filters = listOf(
+                        "ALL" to "Tất cả (${branchScoped.size})",
+                        "ACTIVE" to "Đang đá ($activeCount)",
+                        "PAID" to "Đã đặt/cọc ($paidCount)",
+                        "DONE" to "Hoàn tất ($doneCount)",
+                    )
                     items(filters) { (key, label) ->
-                        FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(label) })
+                        val active = filter == key
+                        FilterChip(
+                            selected = active,
+                            onClick = { filter = key },
+                            label = { Text(label, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ProColors.Primary,
+                                selectedLabelColor = Color.White,
+                            ),
+                        )
                     }
                 }
             }
@@ -3131,235 +3234,6 @@ private fun CashboxCalendarPickerDialog(
                 )
             },
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AssignShiftBottomSheet(
-    staffList: List<StaffMemberOption>,
-    courts: List<Court>,
-    schedule: OwnerWeekSchedule?,
-    initialDate: String?,
-    initialSlot: String?,
-    initialCourtId: String? = null,
-    onDismiss: () -> Unit,
-    onConfirm: (staffId: String, date: String, slot: String, duty: String, notes: String, courtId: String, courtName: String) -> Unit,
-) {
-    val fmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
-    val today = remember { LocalDate.now() }
-    val dateOptions = remember(schedule) {
-        val fromSchedule = schedule?.days
-            ?.filter { !it.isPast }
-            ?.map { it.date to "${it.weekday} (${it.date.take(5)})" }
-            .orEmpty()
-        fromSchedule.ifEmpty {
-            (0L..6L).map { offset ->
-                val d = today.plusDays(offset)
-                val ds = d.format(fmt)
-                val label = when (offset) {
-                    0L -> "Hôm nay (${ds.take(5)})"
-                    1L -> "Ngày mai (${ds.take(5)})"
-                    else -> ds.take(5)
-                }
-                ds to label
-            }
-        }
-    }
-    val slotOptions = remember(schedule) {
-        schedule?.templates?.map { it.label }?.takeIf { it.isNotEmpty() }
-            ?: listOf(
-                "Ca Sáng (06:00 - 12:00)",
-                "Ca Chiều (12:00 - 17:00)",
-                "Ca Tối (17:00 - 23:00)"
-            )
-    }
-
-    var selectedDate by remember(initialDate, dateOptions) {
-        mutableStateOf(initialDate?.takeIf { d -> dateOptions.any { it.first == d } } ?: dateOptions.first().first)
-    }
-    var selectedSlot by remember(initialSlot, slotOptions) {
-        mutableStateOf(initialSlot?.takeIf { s -> s in slotOptions } ?: slotOptions.first())
-    }
-    val hoursMap = remember(schedule) {
-        schedule?.staffStats?.associate { it.staffId to it.hours } ?: emptyMap()
-    }
-    val assignedStaffInSelectedSlot = remember(schedule, selectedDate, selectedSlot) {
-        schedule?.days
-            ?.firstOrNull { it.date == selectedDate }
-            ?.slots
-            ?.firstOrNull { it.label == selectedSlot }
-            ?.shifts
-            ?.map { it.staffId }
-            ?.toSet()
-            ?: emptySet()
-    }
-
-    var selectedStaffId by remember {
-        mutableStateOf(
-            staffList.firstOrNull { it.id !in assignedStaffInSelectedSlot }?.id
-                ?: staffList.firstOrNull()?.id
-                ?: "user_staff_1"
-        )
-    }
-    var selectedCourt by remember(courts, initialCourtId) {
-        mutableStateOf(
-            initialCourtId?.let { id -> courts.firstOrNull { it.id == id } }
-                ?: courts.firstOrNull { it.id == "court_thanh_phat" }
-                ?: courts.firstOrNull()
-        )
-    }
-    var duty by remember { mutableStateOf("Lễ tân & Thu ngân") }
-    var notes by remember { mutableStateOf("") }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
-        Column(
-            Modifier
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Text("Sắp Xếp Ca Làm Việc Mới", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = EsColors.Title)
-            Spacer(Modifier.height(10.dp))
-
-            if (courts.isNotEmpty()) {
-                Text("Chi nhánh / Cụm sân trực:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                    items(courts) { c ->
-                        FilterChip(
-                            selected = selectedCourt?.id == c.id,
-                            onClick = { selectedCourt = c },
-                            label = { Text(c.name) }
-                        )
-                    }
-                }
-            }
-
-            var showShiftDatePicker by remember { mutableStateOf(false) }
-            val dateFmtAssign = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
-            val todayAssignStr = remember { LocalDate.now().format(dateFmtAssign) }
-            val tomorrowAssignStr = remember { LocalDate.now().plusDays(1).format(dateFmtAssign) }
-
-            Text("1. Ngày làm việc:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Spacer(Modifier.height(6.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showShiftDatePicker = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFEEF4FF),
-                    border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.4f)),
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Rounded.DateRange, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Ngày trực (bấm mở lịch)", fontSize = 11.sp, color = ProColors.SubInk)
-                            Text(selectedDate, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ProColors.Primary)
-                        }
-                    }
-                }
-                FilterChip(
-                    selected = selectedDate == todayAssignStr,
-                    onClick = { selectedDate = todayAssignStr },
-                    label = { Text("Hôm nay", fontSize = 12.sp) },
-                )
-                FilterChip(
-                    selected = selectedDate == tomorrowAssignStr,
-                    onClick = { selectedDate = tomorrowAssignStr },
-                    label = { Text("Ngày mai", fontSize = 12.sp) },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-
-            if (showShiftDatePicker) {
-                val parsed = remember(selectedDate) {
-                    runCatching { LocalDate.parse(selectedDate, dateFmtAssign) }.getOrElse { LocalDate.now() }
-                }
-                val initMillis = remember(parsed) {
-                    parsed.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-                }
-                val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
-                DatePickerDialog(
-                    onDismissRequest = { showShiftDatePicker = false },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                val ms = dpState.selectedDateMillis ?: initMillis
-                                val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                                selectedDate = picked.format(dateFmtAssign)
-                                showShiftDatePicker = false
-                            },
-                        ) { Text("Chọn ngày", fontWeight = FontWeight.Bold, color = ProColors.Primary) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showShiftDatePicker = false }) { Text("Hủy") }
-                    },
-                ) {
-                    DatePicker(state = dpState)
-                }
-            }
-
-            Text("2. Khung ca trực:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                items(slotOptions) { slot ->
-                    FilterChip(selected = selectedSlot == slot, onClick = { selectedSlot = slot }, label = { Text(slot) })
-                }
-            }
-
-            Text("3. Chọn nhân viên:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                items(staffList) { st ->
-                    val alreadyAssigned = st.id in assignedStaffInSelectedSlot
-                    val h = hoursMap[st.id] ?: 0.0
-                    val hStr = if (h % 1.0 == 0.0) "${h.toInt()}h" else String.format("%.1fh", h)
-                    val label = if (alreadyAssigned) "${st.name} (đã có ca)" else "${st.name} ($hStr)"
-                    FilterChip(
-                        selected = selectedStaffId == st.id && !alreadyAssigned,
-                        enabled = !alreadyAssigned,
-                        onClick = { selectedStaffId = st.id },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Text("4. Vị trí phụ trách:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                items(listOf("Lễ tân & Thu ngân", "Trực sân & POS", "Vệ sinh & Bảo trì")) { preset ->
-                    FilterChip(selected = duty == preset, onClick = { duty = preset }, label = { Text(preset) })
-                }
-            }
-            OutlinedTextField(value = duty, onValueChange = { duty = it }, label = { Text("Vị trí phụ trách") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Ghi chú (tùy chọn)") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-            Spacer(Modifier.height(14.dp))
-
-            EsPrimaryButton(
-                text = "Xác nhận phân ca làm việc",
-                modifier = Modifier.fillMaxWidth(),
-                enabled = selectedStaffId !in assignedStaffInSelectedSlot,
-                onClick = {
-                    onConfirm(
-                        selectedStaffId,
-                        selectedDate,
-                        selectedSlot,
-                        duty,
-                        notes,
-                        selectedCourt?.id ?: "court_thanh_phat",
-                        selectedCourt?.name ?: "Sân bóng Thành Phát",
-                    )
-                }
-            )
-            Spacer(Modifier.height(20.dp))
-        }
     }
 }
 

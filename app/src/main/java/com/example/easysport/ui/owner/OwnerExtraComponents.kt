@@ -1033,34 +1033,18 @@ internal fun StaffAccountFormDialog(
                         Text("2. Chi nhánh & Bảo mật", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
                         if (courts.isNotEmpty()) {
                             Text("Chọn cơ sở làm việc chính", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ProColors.SubInk)
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                courts.forEach { c ->
-                                    val sel = address == c.name
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable { address = c.name },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (sel) Color(0xFFEEF4FF) else Color(0xFFF8FAFC),
-                                        border = BorderStroke(1.dp, if (sel) ProColors.Primary else ProColors.Border),
-                                    ) {
-                                        Row(
-                                            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(c.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Ink)
-                                                Text(c.address, fontSize = 11.5.sp, color = ProColors.SubInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                            if (sel) {
-                                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    }
-                                }
+                            val matchedCourtId = remember(courts, address) {
+                                courts.firstOrNull { it.name.equals(address, ignoreCase = true) }?.id
+                                    ?: courts.firstOrNull()?.id
                             }
+                            OwnerBranchSelectorBar(
+                                courts = courts,
+                                selectedBranchId = matchedCourtId,
+                                allowAll = false,
+                                onSelectBranch = { pickedId ->
+                                    courts.firstOrNull { it.id == pickedId }?.let { address = it.name }
+                                },
+                            )
                         }
                         OutlinedTextField(
                             value = password,

@@ -1,6 +1,22 @@
 package com.example.easysport.ui.map
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.ui.viewinterop.AndroidView
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker as OsmMarker
+import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -127,22 +143,29 @@ fun MapScreen(
 
     // Trạng thái bản đồ đã sẵn sàng
     var isMapLoaded by remember { mutableStateOf(false) }
+    var osmMapRef by remember { mutableStateOf<MapView?>(null) }
 
     // Di chuyển camera khi người dùng chủ động chọn sân (tap marker) hoặc khi bản đồ vừa load xong
-    LaunchedEffect(uiState.userInitiatedCourtId, isMapLoaded) {
-        if (!isMapLoaded) return@LaunchedEffect
+    LaunchedEffect(uiState.userInitiatedCourtId, isMapLoaded, uiState.hasMapsApiKey) {
         val courtId = uiState.userInitiatedCourtId ?: return@LaunchedEffect
         val selected = uiState.filteredCourts.firstOrNull { it.court.id == courtId }
         if (selected != null && selected.hasCoordinates) {
-            try {
-                cameraPositionState.animate(
-                    CameraUpdateFactory.newLatLngZoom(
-                        LatLng(selected.court.latitude!!, selected.court.longitude!!),
-                        15f
+            if (uiState.hasMapsApiKey) {
+                if (!isMapLoaded) return@LaunchedEffect
+                try {
+                    cameraPositionState.animate(
+                        CameraUpdateFactory.newLatLngZoom(
+                            LatLng(selected.court.latitude!!, selected.court.longitude!!),
+                            15f
+                        )
                     )
+                } catch (_: Exception) {}
+            } else {
+                osmMapRef?.controller?.animateTo(
+                    GeoPoint(selected.court.latitude!!, selected.court.longitude!!),
+                    15.5,
+                    450L
                 )
-            } catch (e: Exception) {
-                // Bảo vệ chống hủy coroutine animation khi map đang thao tác
             }
         }
     }
@@ -188,55 +211,66 @@ fun MapScreen(
             }
 
             if (mapMounted) {
-                // Google Maps thật
-                GoogleMap(
-                    modifier = Modifier.fillMaxSize(),
-                    cameraPositionState = cameraPositionState,
-                    contentPadding = PaddingValues(bottom = 220.dp),
-                    properties = MapProperties(
-                        isMyLocationEnabled = uiState.isLocationPermissionGranted && uiState.hasUserLocation
-                    ),
-                    uiSettings = MapUiSettings(
-                        myLocationButtonEnabled = false,
-                        zoomControlsEnabled = false,
-                        compassEnabled = true,
-                        mapToolbarEnabled = false
-                    ),
-                    onMapLoaded = {
-                        isMapLoaded = true
-                    }
-                ) {
-                    // Tạo và cache BitmapDescriptors theo từng loại môn thể thao + trạng thái chọn
-                    val markerIcons = remember(context) {
-                        buildMap {
-                            MarkerSportKind.entries.forEach { kind ->
-                                put(kind to false, createCourtMarkerBitmap(context, kind, isSelected = false))
-                                put(kind to true, createCourtMarkerBitmap(context, kind, isSelected = true))
+                if (uiState.hasMapsApiKey) {
+                    // Google Maps thật (khi có MAPS_API_KEY)
+                    GoogleMap(
+                        modifier = Modifier.fillMaxSize(),
+                        cameraPositionState = cameraPositionState,
+                        contentPadding = PaddingValues(bottom = 220.dp),
+                        properties = MapProperties(
+                            isMyLocationEnabled = uiState.isLocationPermissionGranted && uiState.hasUserLocation
+                        ),
+                        uiSettings = MapUiSettings(
+                            myLocationButtonEnabled = false,
+                            zoomControlsEnabled = false,
+                            compassEnabled = true,
+                            mapToolbarEnabled = false
+                        ),
+                        onMapLoaded = {
+                            isMapLoaded = true
+                        }
+                    ) {
+                        val markerIcons = remember(context) {
+                            buildMap {
+                                MarkerSportKind.entries.forEach { kind ->
+                                    put(kind to false, createCourtMarkerBitmap(context, kind, isSelected = false))
+                                    put(kind to true, createCourtMarkerBitmap(context, kind, isSelected = true))
+                                }
+                            }
+                        }
+
+                        uiState.filteredCourts.forEach { item ->
+                            if (item.hasCoordinates) {
+                                val pos = LatLng(item.court.latitude!!, item.court.longitude!!)
+                                val isSelected = item.court.id == uiState.selectedCourtId
+                                val sportKind = resolveMarkerSportKind(item.court.sportType)
+                                Marker(
+                                    state = rememberMarkerState(key = item.court.id, position = pos),
+                                    title = item.court.name,
+                                    snippet = "${item.court.sportType} · ${item.formattedDistance}",
+                                    icon = markerIcons[sportKind to isSelected],
+                                    anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f),
+                                    zIndex = if (isSelected) 2f else 1f,
+                                    onClick = {
+                                        viewModel.onCourtSelected(item.court.id)
+                                        true
+                                    }
+                                )
                             }
                         }
                     }
-
-                    // Marker cho các sân có tọa độ hợp lệ
-                    uiState.filteredCourts.forEach { item ->
-                        if (item.hasCoordinates) {
-                            val pos = LatLng(item.court.latitude!!, item.court.longitude!!)
-                            val isSelected = item.court.id == uiState.selectedCourtId
-                            val sportKind = resolveMarkerSportKind(item.court.sportType)
-                            Marker(
-                                state = rememberMarkerState(key = item.court.id, position = pos),
-                            title = item.court.name,
-                            snippet = "${item.court.sportType} · ${item.formattedDistance}",
-                            icon = markerIcons[sportKind to isSelected],
-                            anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f),
-                            zIndex = if (isSelected) 2f else 1f,
-                            onClick = {
-                                viewModel.onCourtSelected(item.court.id)
-                                true // Ngăn Google Maps tự xử lý thêm (mở info window, di chuyển camera riêng)
-                            }
-                        )
-                    }
+                } else {
+                    // Fallback OpenStreetMap miễn phí (không cần Google Maps API Key)
+                    CustomerOsmMapView(
+                        courts = uiState.filteredCourts,
+                        selectedCourtId = uiState.selectedCourtId,
+                        defaultCenter = GeoPoint(defaultCenter.latitude, defaultCenter.longitude),
+                        userLocation = if (uiState.hasUserLocation) GeoPoint(uiState.userLat!!, uiState.userLng!!) else null,
+                        onSelectCourt = { viewModel.onCourtSelected(it) },
+                        onMapRefReady = { osmMapRef = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-            }
             } else {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -250,44 +284,11 @@ fun MapScreen(
                 }
             }
 
-            // Banner cảnh báo nếu chưa cấu hình Google Maps API Key
-            if (!uiState.hasMapsApiKey) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFFFBEB),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = Color(0xFFD97706),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Chưa cấu hình Google Maps API Key. Thêm MAPS_API_KEY vào local.properties để tải bản đồ chuẩn xác.",
-                            fontSize = 12.sp,
-                            color = Color(0xFF92400E),
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            }
-
             // Nhãn nổi góc trên: Trạng thái vị trí & Số lượng sân gần bạn
             Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = if (!uiState.hasMapsApiKey) 68.dp else 12.dp),
+                    .padding(start = 16.dp, top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Nhãn vị trí người dùng
@@ -368,18 +369,24 @@ fun MapScreen(
                         Toast.makeText(context, "Dịch vụ định vị GPS đang tắt trên máy.", Toast.LENGTH_SHORT).show()
                     } else {
                         viewModel.refreshLocation(context)
-                        if (uiState.hasUserLocation && isMapLoaded) {
-                            coroutineScope.launch {
-                                try {
-                                    cameraPositionState.animate(
-                                        CameraUpdateFactory.newLatLngZoom(
-                                            LatLng(uiState.userLat!!, uiState.userLng!!),
-                                            15f
+                        if (uiState.hasUserLocation) {
+                            if (uiState.hasMapsApiKey && isMapLoaded) {
+                                coroutineScope.launch {
+                                    try {
+                                        cameraPositionState.animate(
+                                            CameraUpdateFactory.newLatLngZoom(
+                                                LatLng(uiState.userLat!!, uiState.userLng!!),
+                                                15f
+                                            )
                                         )
-                                    )
-                                } catch (e: Exception) {
-                                    // Bảo vệ khi thao tác camera bị hủy hoặc bản đồ chưa sẵn sàng
+                                    } catch (_: Exception) {}
                                 }
+                            } else if (!uiState.hasMapsApiKey) {
+                                osmMapRef?.controller?.animateTo(
+                                    GeoPoint(uiState.userLat!!, uiState.userLng!!),
+                                    15.0,
+                                    450L
+                                )
                             }
                         }
                     }
@@ -1008,4 +1015,146 @@ internal fun createCourtMarkerBitmap(
         }
         com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(hue)
     }
+}
+
+
+private val CUSTOMER_OSM_TILE_SOURCE = XYTileSource(
+    "OsmEasySportCustomer",
+    1,
+    19,
+    256,
+    ".png",
+    arrayOf("https://tile.openstreetmap.org/"),
+    "© OpenStreetMap contributors"
+)
+
+private fun ensureCustomerOsmConfigured(context: Context) {
+    val cfg = Configuration.getInstance()
+    cfg.userAgentValue = "EasySportCustomerApp/1.0 (Android)"
+    val basePath = File(context.cacheDir, "osmdroid")
+    val tileCache = File(basePath, "tiles")
+    if (!tileCache.exists()) tileCache.mkdirs()
+    cfg.osmdroidBasePath = basePath
+    cfg.osmdroidTileCache = tileCache
+}
+
+private fun customerSportPinColor(sportType: String?): Int = when (resolveMarkerSportKind(sportType)) {
+    MarkerSportKind.FOOTBALL -> 0xFF059669.toInt()
+    MarkerSportKind.BADMINTON -> 0xFF0284C7.toInt()
+    MarkerSportKind.PICKLEBALL -> 0xFFD97706.toInt()
+    else -> 0xFF1D4ED8.toInt()
+}
+
+private fun createCustomerOsmPin(context: Context, fillColorInt: Int, isSelected: Boolean): Drawable {
+    val density = context.resources.displayMetrics.density
+    val sizePx = ((if (isSelected) 38f else 26f) * density).toInt().coerceAtLeast(26)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val c = AndroidCanvas(bmp)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    if (isSelected) {
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColorInt
+            alpha = 72
+        }
+        c.drawCircle(cx, cy, sizePx * 0.48f, haloPaint)
+    }
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    val outerRadius = if (isSelected) sizePx * 0.35f else sizePx * 0.43f
+    c.drawCircle(cx, cy, outerRadius, borderPaint)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColorInt }
+    c.drawCircle(cx, cy, outerRadius - 2.3f * density, fillPaint)
+
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    c.drawCircle(cx, cy, outerRadius * 0.33f, dotPaint)
+
+    return BitmapDrawable(context.resources, bmp)
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+private fun CustomerOsmMapView(
+    courts: List<CourtWithDistance>,
+    selectedCourtId: String?,
+    defaultCenter: GeoPoint,
+    userLocation: GeoPoint?,
+    onSelectCourt: (String) -> Unit,
+    onMapRefReady: (MapView) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    remember { ensureCustomerOsmConfigured(context); true }
+
+    var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+    val onSelectState by rememberUpdatedState(onSelectCourt)
+    var hasInitializedCenter by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            mapViewRef?.onPause()
+            mapViewRef?.onDetach()
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            ensureCustomerOsmConfigured(ctx)
+            MapView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setTileSource(CUSTOMER_OSM_TILE_SOURCE)
+                setMultiTouchControls(true)
+                zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                controller.setZoom(13.2)
+                controller.setCenter(userLocation ?: defaultCenter)
+                onResume()
+                mapViewRef = this
+                onMapRefReady(this)
+            }
+        },
+        update = { mv ->
+            mapViewRef = mv
+            onMapRefReady(mv)
+            mv.overlays.clear()
+
+            if (userLocation != null) {
+                val meMarker = OsmMarker(mv).apply {
+                    position = userLocation
+                    setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_CENTER)
+                    title = "Vị trí của bạn"
+                    icon = createCustomerOsmPin(context, 0xFF2563EB.toInt(), true)
+                }
+                mv.overlays.add(meMarker)
+            }
+
+            courts.forEach { item ->
+                if (!item.hasCoordinates) return@forEach
+                val isSel = item.court.id == selectedCourtId
+                val m = OsmMarker(mv).apply {
+                    position = GeoPoint(item.court.latitude!!, item.court.longitude!!)
+                    setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_CENTER)
+                    title = item.court.name
+                    snippet = "${item.court.sportType} · ${item.formattedDistance}"
+                    icon = createCustomerOsmPin(context, customerSportPinColor(item.court.sportType), isSel)
+                    setOnMarkerClickListener { marker, _ ->
+                        onSelectState(item.court.id)
+                        marker.showInfoWindow()
+                        true
+                    }
+                }
+                mv.overlays.add(m)
+            }
+
+            if (!hasInitializedCenter) {
+                hasInitializedCenter = true
+                mv.controller.setCenter(userLocation ?: defaultCenter)
+            }
+            mv.invalidate()
+        },
+        modifier = modifier,
+    )
 }
