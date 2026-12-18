@@ -9,5 +9,6 @@ import java.util.List;
 @Repository
 public interface TournamentTeamRepository extends JpaRepository<TournamentTeam, String> {
     List<TournamentTeam> findByTournamentIdOrderByCreatedAtAsc(String tournamentId);
+    boolean existsByTournamentIdAndCaptainUserId(String tournamentId, String captainUserId);
     void deleteByTournamentId(String tournamentId);
 }

@@ -456,15 +456,15 @@ fun TournamentStandingsContent(
         }
     }
 
-    if (editingMatch != null && onUpdateScore != null) {
+    if (editingMatch != null) {
         val liveMatch = tournament.matches.firstOrNull { it.id == editingMatch!!.id } ?: editingMatch!!
         TournamentMatchDetailSheet(
             tournament = tournament,
             match = liveMatch,
             onDismiss = { editingMatch = null },
-            onSaveScore = { hs, aScore ->
-                onUpdateScore(liveMatch.id, hs, aScore)
-            },
+            onSaveScore = if (onUpdateScore != null) {
+                { hs, aScore -> onUpdateScore(liveMatch.id, hs, aScore) }
+            } else null,
         )
     }
 }
@@ -475,7 +475,7 @@ fun TournamentMatchesContent(
     canManageSchedule: Boolean,
     onGenerateSchedule: (() -> Unit)? = null,
     onAdvanceKnockout: (() -> Unit)? = null,
-    onUpdateScore: (matchId: String, homeScore: Int, awayScore: Int) -> Unit,
+    onUpdateScore: ((matchId: String, homeScore: Int, awayScore: Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var stageFilter by remember { mutableStateOf("ALL") }
@@ -632,9 +632,9 @@ fun TournamentMatchesContent(
             tournament = tournament,
             match = liveMatch,
             onDismiss = { editingMatch = null },
-            onSaveScore = { hs, aScore ->
-                onUpdateScore(liveMatch.id, hs, aScore)
-            },
+            onSaveScore = if (onUpdateScore != null) {
+                { hs, aScore -> onUpdateScore(liveMatch.id, hs, aScore) }
+            } else null,
         )
     }
 
@@ -1137,7 +1137,7 @@ private fun TournamentMatchDetailSheet(
     tournament: OwnerTournamentItem,
     match: TournamentMatchItem,
     onDismiss: () -> Unit,
-    onSaveScore: (homeScore: Int, awayScore: Int) -> Unit,
+    onSaveScore: ((homeScore: Int, awayScore: Int) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showScoreDialog by remember { mutableStateOf(false) }
@@ -1450,8 +1450,8 @@ private fun TournamentMatchDetailSheet(
                 }
             }
 
-            // 4. NÚT CẬP NHẬT TỈ SỐ
-            if (isPlayable) {
+            // 4. NÚT CẬP NHẬT TỈ SỐ (chỉ hiện với Chủ sân / Nhân viên)
+            if (isPlayable && onSaveScore != null) {
                 Button(
                     onClick = { showScoreDialog = true },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -1470,7 +1470,7 @@ private fun TournamentMatchDetailSheet(
         }
     }
 
-    if (showScoreDialog) {
+    if (showScoreDialog && onSaveScore != null) {
         MatchScoreDialog(
             match = match,
             onDismiss = { showScoreDialog = false },

@@ -275,6 +275,15 @@ public class ShiftPlanningService {
                 .map(SlotTemplate::label)
                 .orElse(slotLabel);
 
+        LocalDate today = LocalDate.now(clock);
+        LocalTime[] slotTimes = timesOf(resolvedSlot);
+        if (enforceTimeWindow && date.equals(today) && slotTimes != null && !LocalTime.now(clock).isBefore(slotTimes[1])) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Khung giờ " + resolvedSlot + " hôm nay đã kết thúc, không thể phân ca."
+            );
+        }
+
         List<String> errors = validate(staff.getId(), date, resolvedSlot, null);
         if (!errors.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, String.join("; ", errors));
@@ -485,6 +494,9 @@ public class ShiftPlanningService {
             }
             String dStr = d.format(DATE_FORMAT);
             for (SlotTemplate t : TEMPLATES) {
+                if (enforceTimeWindow && d.equals(today) && !LocalTime.now(clock).isBefore(t.end())) {
+                    continue;
+                }
                 int min = minStaff(t.code(), d);
                 Set<String> alreadyInSlot = assignedByDateAndSlot
                         .computeIfAbsent(dStr, k -> new HashMap<>())
