@@ -1,5 +1,6 @@
 package com.example.easysport.ui.owner
 
+import com.example.easysport.ui.common.sportIcon
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -14,21 +15,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.SportsSoccer
-import androidx.compose.material.icons.outlined.SportsTennis
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -76,9 +71,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,10 +97,8 @@ import com.example.easysport.data.repository.NetworkNotificationRepository
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.RoleNotificationInboxSheet
 import com.example.easysport.ui.home.AppNotification
-import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsMotion
-import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsSegmentedControl
 import com.example.easysport.ui.common.ProAvatar
 import com.example.easysport.ui.common.ProCard
@@ -124,8 +114,6 @@ import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import com.example.easysport.ui.staff.BookingStatusBadge
 import com.example.easysport.ui.staff.EmptyStateCard
-import com.example.easysport.ui.staff.StatMiniBox
-import com.example.easysport.ui.staff.StatusBadge
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.Instant
@@ -311,7 +299,6 @@ fun OwnerDashboardScreen(
             ProTopBar(
                 title = if (currentScreen == OwnerScreen.HOME) ownerName else tr(currentScreen.title, currentScreen.titleEn),
                 subtitle = if (currentScreen == OwnerScreen.HOME) ownerRoleLabel else "$ownerName · $ownerRoleLabel",
-                roleBadge = tr("CHỦ SÂN", "OWNER"),
                 isRefreshing = isRefreshing,
                 onRefresh = { refreshAll() },
                 onLogout = { showLogoutConfirm = true },
@@ -2442,192 +2429,6 @@ private fun OwnerShiftsTab(
 }
 
 @Composable
-private fun OwnerMonthCalendarSection(
-    shifts: List<StaffShiftItem>,
-    onAssignForDate: (String) -> Unit,
-    onDeleteShift: (StaffShiftItem) -> Unit,
-) {
-    val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
-    val today = remember { LocalDate.now() }
-    val todayStr = remember(today) { today.format(dateFmt) }
-    var currentYearMonth by remember { mutableStateOf(YearMonth.from(today)) }
-    var selectedDate by remember { mutableStateOf(todayStr) }
-
-    val shiftsByDate = remember(shifts) { shifts.groupBy { it.shiftDate } }
-    val selectedDayShifts = shiftsByDate[selectedDate].orEmpty()
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ProCard {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Tháng ${currentYearMonth.monthValue}, ${currentYearMonth.year}",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = ProColors.Ink
-                        )
-                        if (currentYearMonth == YearMonth.now()) {
-                            ProStatusDotPill(
-                                text = "Tháng này",
-                                dotColor = ProColors.Primary,
-                                textColor = ProColors.Primary,
-                                bgColor = ProColors.PrimarySoft
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { currentYearMonth = currentYearMonth.minusMonths(1) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tháng trước", tint = ProColors.SubInk, modifier = Modifier.size(20.dp))
-                        }
-                        if (currentYearMonth != YearMonth.now()) {
-                            TextButton(
-                                onClick = {
-                                    currentYearMonth = YearMonth.now()
-                                    selectedDate = todayStr
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) {
-                                Text("Hôm nay", fontSize = 11.5.sp, color = ProColors.Primary)
-                            }
-                        }
-                        IconButton(onClick = { currentYearMonth = currentYearMonth.plusMonths(1) }, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Tháng sau", tint = ProColors.SubInk, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
-
-                // Header T2..CN
-                Row(Modifier.fillMaxWidth()) {
-                    listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEach { h ->
-                        Text(
-                            text = h,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ProColors.Muted
-                        )
-                    }
-                }
-
-                val daysInMonth = currentYearMonth.lengthOfMonth()
-                val firstOffset = currentYearMonth.atDay(1).dayOfWeek.value - 1
-                val totalCells = ((firstOffset + daysInMonth + 6) / 7) * 7
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (row in 0 until (totalCells / 7)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (col in 0 until 7) {
-                                val dayNum = row * 7 + col - firstOffset + 1
-                                if (dayNum in 1..daysInMonth) {
-                                    val d = currentYearMonth.atDay(dayNum)
-                                    val dStr = d.format(dateFmt)
-                                    val dayList = shiftsByDate[dStr].orEmpty()
-                                    val isSelected = selectedDate == dStr
-                                    val isToday = dStr == todayStr
-                                    val dotColor = when {
-                                        dayList.any { it.status == "ACTIVE" } -> ProColors.Emerald
-                                        dayList.isNotEmpty() -> ProColors.Primary
-                                        else -> Color.Transparent
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(
-                                                when {
-                                                    isSelected -> ProColors.Primary
-                                                    isToday -> ProColors.PrimarySoft.copy(alpha = 0.7f)
-                                                    else -> Color.Transparent
-                                                }
-                                            )
-                                            .border(
-                                                width = if (isSelected || isToday) 1.dp else 0.dp,
-                                                color = if (isSelected || isToday) ProColors.Primary else Color.Transparent,
-                                                shape = RoundedCornerShape(10.dp)
-                                            )
-                                            .clickable { selectedDate = dStr }
-                                            .padding(vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            text = dayNum.toString(),
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color.White else ProColors.Ink
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        if (dayList.isNotEmpty()) {
-                                            Text(
-                                                text = "${dayList.size} ca",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isSelected) Color.White else dotColor
-                                            )
-                                        } else {
-                                            Spacer(Modifier.height(12.dp))
-                                        }
-                                    }
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Danh sách ca trực của ngày đang chọn trong tháng
-        ProSectionHeader(
-            title = "Ca trực ngày $selectedDate (${selectedDayShifts.size})",
-            actionText = "+ Phân ca",
-            onAction = { onAssignForDate(selectedDate) }
-        )
-        if (selectedDayShifts.isEmpty()) {
-            EmptyStateCard(
-                title = "Chưa có ca trực ngày $selectedDate",
-                subtitle = "Nhấn \"+ Phân ca\" để xếp nhân viên trực trong ngày này.",
-                actionLabel = "+ Phân ca ngày này",
-                onAction = { onAssignForDate(selectedDate) }
-            )
-        } else {
-            selectedDayShifts.forEach { sh ->
-                ProCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ProAvatar(name = sh.staffName, size = 36.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(sh.staffName, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = ProColors.Ink)
-                            Text("${sh.shiftSlot} · ${sh.courtName}", fontSize = 12.sp, color = ProColors.SubInk)
-                            Text(sh.duty, fontSize = 11.sp, color = ProColors.Muted)
-                        }
-                        val (stLabel, stColor, stBg) = when (sh.status) {
-                            "ACTIVE" -> Triple("Đang trực", ProColors.Emerald, ProColors.EmeraldBg)
-                            "COMPLETED" -> Triple("Hoàn thành", ProColors.SubInk, ProColors.Surface)
-                            else -> Triple("Sắp tới", ProColors.Primary, ProColors.PrimarySoft)
-                        }
-                        StatusBadge(stLabel, stColor, stBg)
-                        if (sh.status == "UPCOMING") {
-                            IconButton(onClick = { onDeleteShift(sh) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Xóa ca", tint = ProColors.Rose, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WorkloadCard(stat: StaffWorkload, maxWeeklyHours: Int) {
     val limit = maxWeeklyHours.coerceAtLeast(1)
     val ratio = (stat.hours.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
@@ -3193,50 +2994,6 @@ private fun OwnerReportsTab(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CashboxCalendarPickerDialog(
-    initialDate: LocalDate,
-    @Suppress("UNUSED_PARAMETER") datesWithReports: Set<LocalDate>,
-    onDismiss: () -> Unit,
-    onSelectDate: (LocalDate) -> Unit,
-) {
-    val initialMillis = remember(initialDate) {
-        initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val millis = datePickerState.selectedDateMillis ?: initialMillis
-                    val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                    onSelectDate(picked)
-                },
-            ) {
-                Text("Xem ngày này", fontWeight = FontWeight.Bold, color = ProColors.Primary)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Hủy") }
-        },
-    ) {
-        DatePicker(
-            state = datePickerState,
-            title = {
-                Text(
-                    text = "Chọn ngày xem két tiền",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(start = 24.dp, top = 16.dp),
-                )
-            },
-        )
-    }
-}
-
 @Composable
 private fun OwnerManageTab(
     branches: List<BranchRevenueItem>,
@@ -3387,7 +3144,7 @@ private fun OwnerManageTab(
             } else {
                 items(visibleBranches, key = { it.courtId }) { b ->
                     val isFootball = b.sportType.contains("Bóng đá", ignoreCase = true)
-                    val sportIcon = if (isFootball) Icons.Outlined.SportsSoccer else Icons.Outlined.SportsTennis
+                    val sportIcon = sportIcon(b.sportType)
                     val sportTint = when {
                         isFootball -> ProColors.Primary
                         b.sportType.contains("Cầu lông", ignoreCase = true) -> ProColors.Emerald

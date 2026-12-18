@@ -1,5 +1,6 @@
 package com.example.easysport.ui.owner
 
+import com.example.easysport.ui.common.SportPins
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -28,7 +29,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GpsFixed
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -64,7 +63,6 @@ import com.example.easysport.data.model.BranchFieldItem
 import com.example.easysport.data.model.BranchRevenueItem
 import com.example.easysport.data.model.Court
 import com.example.easysport.data.model.OwnerStaffAccount
-import com.example.easysport.data.model.ScheduleDay
 import com.example.easysport.data.model.StaffShiftItem
 import com.example.easysport.location.LocationFetchResult
 import com.example.easysport.location.LocationHelper
@@ -74,9 +72,6 @@ import com.example.easysport.ui.common.ProAvatar
 import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProStatusDotPill
-import com.example.easysport.ui.common.vnd
-import com.example.easysport.ui.map.MarkerSportKind
-import com.example.easysport.ui.map.resolveMarkerSportKind
 import com.example.easysport.ui.staff.ShiftStatusBadge
 import com.example.easysport.ui.staff.StatMiniBox
 import kotlinx.coroutines.launch
@@ -1097,64 +1092,6 @@ internal fun StaffAccountFormDialog(
     }
 }
 
-@Composable
-internal fun InteractiveWeekCalendarStrip(
-    days: List<ScheduleDay>,
-    selectedDate: String,
-    onSelectDate: (String) -> Unit,
-) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        days.forEach { day ->
-            val selected = day.date == selectedDate
-            val dayNum = day.date.take(2)
-            val missingCount = day.slots.sumOf { (it.minStaff - it.shifts.size).coerceAtLeast(0) }
-            val hasAnyShift = day.slots.any { it.shifts.isNotEmpty() }
-            val dotColor = when {
-                day.isPast -> ProColors.Muted
-                missingCount == 0 -> ProColors.Emerald
-                hasAnyShift -> ProColors.Amber
-                else -> ProColors.Rose
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (selected) ProColors.Primary else Color.White)
-                    .border(
-                        width = 1.dp,
-                        color = if (selected) ProColors.Primary else ProColors.Border,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelectDate(day.date) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = day.weekday,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (selected) Color.White.copy(alpha = 0.85f) else ProColors.Muted
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = dayNum,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) Color.White else ProColors.Ink
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) Color.White else dotColor)
-                )
-            }
-        }
-    }
-}
-
 private val OSM_STREET_TILE_SOURCE = XYTileSource(
     "OsmEasySport",
     1,
@@ -1173,13 +1110,6 @@ private fun ensureOsmConfigured(context: Context) {
     if (!tileCache.exists()) tileCache.mkdirs()
     cfg.osmdroidBasePath = basePath
     cfg.osmdroidTileCache = tileCache
-}
-
-private fun sportPinColorInt(sportType: String?): Int = when (resolveMarkerSportKind(sportType)) {
-    MarkerSportKind.FOOTBALL -> 0xFF059669.toInt()   // Emerald
-    MarkerSportKind.BADMINTON -> 0xFF0284C7.toInt()  // Sky
-    MarkerSportKind.PICKLEBALL -> 0xFFD97706.toInt() // Amber
-    else -> 0xFF1E3A8A.toInt()                       // Primary Navy
 }
 
 private fun createPinDrawable(context: Context, fillColorInt: Int, isSelected: Boolean): Drawable {
@@ -1223,6 +1153,7 @@ internal fun OsmBranchesMapView(
 ) {
     val context = LocalContext.current
     remember { ensureOsmConfigured(context); true }
+    val pins = remember(context) { SportPins(context) }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     val onSelectState by rememberUpdatedState(onSelectBranch)
@@ -1273,7 +1204,7 @@ internal fun OsmBranchesMapView(
                         setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_CENTER)
                         title = br.courtName
                         snippet = "${br.sportType} · ${br.fieldCount} sân con"
-                        icon = createPinDrawable(context, sportPinColorInt(br.sportType), isSel)
+                        icon = pins.marker(br.sportType, isSel)
                         setOnMarkerClickListener { marker, _ ->
                             onSelectState(br)
                             marker.showInfoWindow()

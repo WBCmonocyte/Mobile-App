@@ -116,6 +116,10 @@ public class PaymentController {
      */
     @PostMapping(value = "/payments/{token}/mock-confirm", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> mockConfirmPayment(@PathVariable String token) {
+        if (sepayConfig.isConfigured()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(renderErrorPage("Đã bật SePay. Không thể xác nhận thanh toán mô phỏng."));
+        }
         Optional<Payment> paymentOpt = paymentRepository.findByCheckoutToken(token);
         if (paymentOpt.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(renderErrorPage("Không tìm thấy phiên thanh toán."));

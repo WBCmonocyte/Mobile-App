@@ -10,9 +10,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -76,11 +74,10 @@ public class InventoryCatalogSeederRunner implements CommandLineRunner {
         LocalDateTime now = LocalDateTime.now();
 
         for (Court court : allCourts) {
-            List<InventoryItem> existing = inventoryItemRepository.findByCourtIdAndActiveTrue(court.getId());
-            Set<String> existingNames = new HashSet<>();
+            // Include soft-deleted products so restarts cannot recreate stock removed by the owner.
+            List<InventoryItem> existing = inventoryItemRepository.findByCourtId(court.getId());
             for (InventoryItem it : existing) {
                 String nm = it.getName() != null ? it.getName().trim().toLowerCase() : "";
-                existingNames.add(nm);
                 // Repair socks SKU if previously mis-tagged as BALL-05
                 if (nm.contains("tất") && "BALL-05".equalsIgnoreCase(it.getSku())) {
                     it.setSku("SCK-01");
@@ -91,7 +88,18 @@ public class InventoryCatalogSeederRunner implements CommandLineRunner {
             }
 
             for (SeedTemplate tpl : BASE_CATALOG) {
-                if (existingNames.contains(tpl.name().toLowerCase())) continue;
+                InventoryItem previous = existing.stream().filter(it ->
+                        tpl.sku().equalsIgnoreCase(it.getSku()) ||
+                        (it.getName() != null && tpl.name().equalsIgnoreCase(it.getName().trim())))
+                        .findFirst().orElse(null);
+                if (previous != null) {
+                    if (Boolean.TRUE.equals(previous.getActive()) &&
+                            (previous.getImageUrl() == null || previous.getImageUrl().isBlank())) {
+                        previous.setImageUrl(tpl.imageUrl());
+                        inventoryItemRepository.save(previous);
+                    }
+                    continue;
+                }
                 InventoryItem item = new InventoryItem(
                         "inv_" + UUID.randomUUID().toString().substring(0, 8),
                         court.getId(),

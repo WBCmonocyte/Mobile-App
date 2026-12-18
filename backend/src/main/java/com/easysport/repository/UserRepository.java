@@ -13,7 +13,6 @@ public interface UserRepository extends JpaRepository<User, String> {
     Optional<User> lockByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
     Optional<User> findByEmail(String email);
-    Optional<User> findByPhone(String phone);
     Optional<User> findByEmailOrPhone(String email, String phone);
     List<User> findByRole(String role);
     boolean existsByEmail(String email);

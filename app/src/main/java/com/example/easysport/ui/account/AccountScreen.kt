@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.Booking
 import com.example.easysport.data.model.User
-import com.example.easysport.data.repository.BookingStore
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors

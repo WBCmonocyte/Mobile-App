@@ -10,23 +10,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Payments
@@ -44,19 +39,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.easysport.data.model.Court
 import com.example.easysport.data.model.OwnerSupplierItem
-import com.example.easysport.data.model.OwnerTournamentItem
 import com.example.easysport.data.model.SupplierLinkedItem
 import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProKpiCard
-import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.staff.EmptyStateCard
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 private fun supplierCategoryLabel(cat: String): String = when (cat.uppercase()) {
     "DRINK" -> "Đồ uống"
@@ -71,14 +60,6 @@ private fun formatVndNumber(amount: Int): String {
 
 private fun formatVndLong(amount: Long): String {
     return String.format("%,d", amount).replace(',', '.')
-}
-
-private fun formatIsoToDisplay(localIso: String): String {
-    if (localIso.isBlank()) return "—"
-    return runCatching {
-        val dt = LocalDateTime.parse(localIso)
-        dt.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
-    }.getOrElse { localIso.replace('T', ' ') }
 }
 
 // =========================================================================
@@ -753,8 +734,6 @@ fun SupplierFormDialog(
 
     val nameInvalid = submitted && name.isBlank()
     val phoneDigits = phone.filter(Char::isDigit)
-    val phoneInvalid = submitted && phone.isNotBlank() && phoneDigits.length !in 9..11
-    val emailInvalid = submitted && email.isNotBlank() && (!email.contains("@") || !email.contains("."))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

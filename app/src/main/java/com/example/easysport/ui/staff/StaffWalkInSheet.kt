@@ -36,7 +36,6 @@ import kotlin.math.roundToInt
 
 private data class WalkInSlotOption(
     val startMin: Int,
-    val endMin: Int,
     val label: String,
     val band: String, // MORNING | AFTERNOON | EVENING
     val price: Int,
@@ -128,7 +127,7 @@ internal fun ProWalkInBottomSheet(
             val price = calculateSlotPrice(selectedCourt, s, durationMinutes)
             // Cho phép đặt khung giờ đang diễn ra nếu mới qua tối đa 30 phút
             val isPast = (s + 30) < nowMinutes
-            list.add(WalkInSlotOption(s, e, label, band, price, isPast))
+            list.add(WalkInSlotOption(s, label, band, price, isPast))
             s += 60 // Bước 1 giờ cho lưới gọn, dễ chọn
         }
         list

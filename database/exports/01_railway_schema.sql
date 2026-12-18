@@ -217,6 +217,7 @@ CREATE TABLE `inventory_items` (
   `sku` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `barcode` varchar(80) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `supplier_name` varchar(150) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `image_url` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `active` tinyint(1) NOT NULL DEFAULT '1',
   `updated_at` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -554,6 +555,30 @@ CREATE TABLE `staff_shifts` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
+CREATE TABLE IF NOT EXISTS `tournament_matches` (
+  `id` varchar(50) NOT NULL,
+  `tournament_id` varchar(50) NOT NULL,
+  `stage` varchar(30) NOT NULL,
+  `group_name` varchar(20) DEFAULT NULL,
+  `round_number` int NOT NULL DEFAULT 1,
+  `match_order` int NOT NULL DEFAULT 1,
+  `home_team_id` varchar(50) DEFAULT NULL,
+  `home_team_name` varchar(120) DEFAULT NULL,
+  `away_team_id` varchar(50) DEFAULT NULL,
+  `away_team_name` varchar(120) DEFAULT NULL,
+  `home_score` int DEFAULT NULL,
+  `away_score` int DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'SCHEDULED',
+  `scheduled_at` varchar(40) DEFAULT NULL,
+  `next_match_id` varchar(50) DEFAULT NULL,
+  `next_slot` varchar(10) DEFAULT NULL,
+  `loser_next_match_id` varchar(50) DEFAULT NULL,
+  `loser_next_slot` varchar(10) DEFAULT NULL,
+  `created_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_matches_tournament_order` (`tournament_id`, `match_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 --
 -- Table structure for table `tournaments`
 --
@@ -586,8 +611,10 @@ CREATE TABLE `tournament_teams` (
   `team_name` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
   `captain_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `captain_phone` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `captain_user_id` varchar(60) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `fee_paid` tinyint(1) NOT NULL DEFAULT '0',
   `checked_in` tinyint(1) DEFAULT '0',
+  `group_name` varchar(20) DEFAULT NULL,
   `note` varchar(300) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` datetime(6) NOT NULL,
   PRIMARY KEY (`id`),

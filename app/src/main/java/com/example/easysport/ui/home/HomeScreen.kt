@@ -1,13 +1,10 @@
 package com.example.easysport.ui.home
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import com.example.easysport.ui.common.sportIcon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -42,11 +39,8 @@ import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.NorthEast
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.SportsSoccer
-import androidx.compose.material.icons.outlined.SportsTennis
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -77,7 +71,6 @@ import com.example.easysport.ui.common.LanguageTogglePill
 import com.example.easysport.ui.common.LocalAppLanguage
 import com.example.easysport.ui.common.RatingRow
 import com.example.easysport.ui.common.icon
-import com.example.easysport.ui.common.oneDecimal
 import com.example.easysport.ui.common.tr
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -298,7 +291,6 @@ private fun CalendarSection(
     onDateSelected: (LocalDate) -> Unit,
 ) {
     val dayLabels = if (LocalAppLanguage.current == com.example.easysport.data.repository.AppLanguage.EN) DAY_LABELS_EN else DAY_LABELS_VI
-    val today = remember { LocalDate.now() }
     val weekStart = remember(selectedDate) {
         selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     }
@@ -636,14 +628,9 @@ private fun BookBanner(onClick: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------
-data class Sport(val label: String, val icon: ImageVector)
+private data class Sport(val label: String)
 
-val SPORTS = listOf(
-    Sport("Bóng đá", Icons.Outlined.SportsSoccer),
-    Sport("Cầu lông", com.example.easysport.ui.common.SportIcons.Badminton),
-    Sport("Pickleball", com.example.easysport.ui.common.SportIcons.Pickleball),
-    Sport("Tennis", Icons.Outlined.SportsTennis),
-)
+private val SPORTS = listOf("Bóng đá", "Cầu lông", "Pickleball", "Tennis").map(::Sport)
 
 @Composable
 private fun SportChips(
@@ -679,7 +666,7 @@ private fun SportChips(
             ) {
                 val sportDisplay = LanguageStore.sportLabel(sport.label, LocalAppLanguage.current)
                 Icon(
-                    sport.icon, sportDisplay,
+                    sportIcon(sport.label), sportDisplay,
                     tint = chipFg,
                     modifier = Modifier.size(20.dp),
                 )
@@ -835,7 +822,7 @@ private fun NearbyCourtItem(item: com.example.easysport.util.CourtWithDistance, 
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CourtImage(court.imageRes, Modifier.size(68.dp), corner = 10.dp)
+        CourtImage(court.sportType, Modifier.size(68.dp), corner = 10.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(court.name, color = EsColors.Title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
@@ -856,26 +843,6 @@ private fun NearbyCourtItem(item: com.example.easysport.util.CourtWithDistance, 
                 }
             }
         }
-    }
-}
-
-private fun openGoogleMapsForSport(context: Context, sportName: String) {
-    val query = when (sportName) {
-        "Bóng đá" -> "sân bóng đá gần đây"
-        "Cầu lông" -> "sân cầu lông gần đây"
-        "Pickleball" -> "sân pickleball gần đây"
-        "Tennis" -> "sân tennis gần đây"
-        else -> "sân thể thao gần đây"
-    }
-    val gmmIntentUri = Uri.parse("geo:0,0?q=${Uri.encode(query)}")
-    val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri).apply {
-        setPackage("com.google.android.apps.maps")
-    }
-    try {
-        context.startActivity(mapIntent)
-    } catch (_: Exception) {
-        val webUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=${Uri.encode(query)}")
-        context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
     }
 }
 

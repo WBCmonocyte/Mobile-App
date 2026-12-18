@@ -1,8 +1,8 @@
 package com.example.easysport
 
 import com.example.easysport.ui.map.MapViewModel
-import com.example.easysport.ui.map.MarkerSportKind
-import com.example.easysport.ui.map.resolveMarkerSportKind
+import com.example.easysport.ui.common.MarkerSportKind
+import com.example.easysport.ui.common.resolveMarkerSportKind
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Test

@@ -22,10 +22,9 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SportsSoccer
+import com.example.easysport.ui.common.sportIcon
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,10 +55,10 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 private fun sportLabel(code: String): String = when (code.uppercase()) {
-    "FOOTBALL" -> "⚽ Bóng đá"
-    "BADMINTON" -> "🏸 Cầu lông"
-    "PICKLEBALL" -> "🏓 Pickleball"
-    "TENNIS" -> "🎾 Tennis"
+    "FOOTBALL" -> "Bóng đá"
+    "BADMINTON" -> "Cầu lông"
+    "PICKLEBALL" -> "Pickleball"
+    "TENNIS" -> "Tennis"
     else -> "🏆 Thể thao"
 }
 
@@ -275,7 +274,7 @@ fun OwnerTournamentsTab(
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.SportsSoccer, contentDescription = null, tint = ProColors.Muted, modifier = Modifier.size(15.dp))
+                                Icon(sportIcon(t.sportType), contentDescription = null, tint = ProColors.Muted, modifier = Modifier.size(15.dp))
                                 Text("Thể thức: ${formatLabel(t.formatType)}", fontSize = 12.sp, color = ProColors.SubInk)
                             }
                         }
@@ -472,8 +471,6 @@ fun TournamentFormSheet(
     val phoneDigits = contactPhone.filter(Char::isDigit)
     val phoneInvalid = submitted && contactPhone.isNotBlank() && phoneDigits.length !in 9..11
     val feeInvalid = submitted && !isFree && (entryFeeStr.toIntOrNull() ?: 0) <= 0
-    val timeInvalid = submitted && !LocalDateTime.of(endDate, LocalTime.parse(endTime))
-        .isAfter(LocalDateTime.of(startDate, LocalTime.parse(startTime)))
 
     var pickingDateFor by remember { mutableStateOf<String?>(null) } // "START" | "END"
     var showCourtPicker by remember { mutableStateOf(false) }
@@ -564,10 +561,10 @@ fun TournamentFormSheet(
 
                         Text("Chọn môn thể thao", fontSize = 12.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
                         val sports = listOf(
-                            "FOOTBALL" to "⚽ Bóng đá",
-                            "BADMINTON" to "🏸 Cầu lông",
-                            "PICKLEBALL" to "🏓 Pickleball",
-                            "TENNIS" to "🎾 Tennis",
+                            "FOOTBALL" to "Bóng đá",
+                            "BADMINTON" to "Cầu lông",
+                            "PICKLEBALL" to "Pickleball",
+                            "TENNIS" to "Tennis",
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(sports) { (code, lbl) ->
@@ -583,6 +580,7 @@ fun TournamentFormSheet(
                                             }
                                         }
                                     },
+                                    leadingIcon = { Icon(sportIcon(code), null, modifier = Modifier.size(16.dp)) },
                                     label = { Text(lbl, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = ProColors.Primary,

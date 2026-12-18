@@ -11,14 +11,12 @@ import com.example.easysport.util.CourtDistanceUtils
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberMarkerState
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +42,7 @@ import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Navigation
-import androidx.compose.material.icons.outlined.SportsSoccer
+import com.example.easysport.ui.common.sportIcon
 import androidx.compose.material.icons.outlined.SupportAgent
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.rounded.AccessTimeFilled
@@ -71,14 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -169,7 +160,7 @@ fun BookingDetailScreen(
                 .padding(horizontal = 20.dp),
         ) {
             Spacer(Modifier.height(8.dp))
-            BookingInfoCard(booking)
+            BookingInfoCard(booking, court?.sportType)
 
             Spacer(Modifier.height(24.dp))
             EsSectionTitle(tr("Vị trí sân đấu", "Court location"))
@@ -245,7 +236,7 @@ fun BookingDetailScreen(
 
 // ---------------------------------------------------------------------
 @Composable
-private fun BookingInfoCard(booking: Booking) {
+private fun BookingInfoCard(booking: Booking, sportType: String?) {
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
@@ -273,7 +264,7 @@ private fun BookingInfoCard(booking: Booking) {
         HorizontalDivider(color = Color(0xFFD9E1EC))
         Spacer(Modifier.height(18.dp))
 
-        DetailRow(Icons.Outlined.SportsSoccer, "Sân số") {
+        DetailRow(sportIcon(sportType ?: booking.fieldDetail), "Sân số") {
             Text(booking.fieldDetail, color = EsColors.Title, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
         Spacer(Modifier.height(18.dp))

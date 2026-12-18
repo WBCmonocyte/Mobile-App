@@ -5,6 +5,15 @@ import com.easysport.dto.ApiResponse;
 import com.easysport.dto.TournamentResponse;
 import com.easysport.entity.Court;
 import com.easysport.entity.Tournament;
+import com.easysport.entity.TournamentTeam;
+import com.easysport.entity.User;
+import com.easysport.repository.TournamentTeamRepository;
+import com.easysport.service.AuthService;
+import com.easysport.service.WalletService;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.Map;
+import java.util.Optional;
 import com.easysport.repository.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +35,51 @@ class TournamentControllerTest {
     private TournamentRepository tournamentRepository;
     private Clock clock;
     private TournamentController tournamentController;
+
+    @Test
+    void publicDetailOmitsPrivateRegistrationFields() {
+        TournamentTeamRepository teams = mock(TournamentTeamRepository.class);
+        ReflectionTestUtils.setField(tournamentController, "tournamentTeamRepository", teams);
+        Tournament cup = new Tournament();
+        cup.setId("cup");
+        when(tournamentRepository.findById("cup")).thenReturn(Optional.of(cup));
+        TournamentTeam team = new TournamentTeam("a", "cup", "Atlas", "An", "0900000000", false, "private");
+        when(teams.findByTournamentIdOrderByCreatedAtAsc("cup")).thenReturn(List.of(team));
+
+        var data = tournamentController.getTournamentDetail(null, "cup").getBody().getData();
+        var entry = (Map<?, ?>) ((List<?>) data.get("teams")).get(0);
+        assertEquals("Atlas", entry.get("teamName"));
+        assertFalse(entry.containsKey("captainPhone"));
+        assertFalse(entry.containsKey("note"));
+    }
+
+    @Test
+    void fullTournamentRejectsRegistrationBeforeWalletDebit() {
+        TournamentTeamRepository teams = mock(TournamentTeamRepository.class);
+        AuthService auth = mock(AuthService.class);
+        WalletService wallet = mock(WalletService.class);
+        ReflectionTestUtils.setField(tournamentController, "tournamentTeamRepository", teams);
+        ReflectionTestUtils.setField(tournamentController, "authService", auth);
+        ReflectionTestUtils.setField(tournamentController, "walletService", wallet);
+        User player = new User();
+        player.setId("player");
+        when(auth.authenticate("token")).thenReturn(player);
+        Tournament cup = new Tournament();
+        cup.setId("cup");
+        cup.setMaxTeams(2);
+        cup.setEntryFee(50000);
+        when(tournamentRepository.lockForRegistration("cup")).thenReturn(Optional.of(cup));
+        when(teams.findByTournamentIdOrderByCreatedAtAsc("cup"))
+                .thenReturn(List.of(new TournamentTeam(), new TournamentTeam()));
+        var error = assertThrows(ResponseStatusException.class, () -> tournamentController.registerTeam(
+                "token", "cup", Map.of("teamName", "Atlas", "paymentMethod", "WALLET")));
+        assertEquals(409, error.getStatusCode().value());
+        var order = inOrder(tournamentRepository, teams);
+        order.verify(tournamentRepository).lockForRegistration("cup");
+        order.verify(teams, atLeastOnce()).findByTournamentIdOrderByCreatedAtAsc("cup");
+        verifyNoInteractions(wallet);
+        verify(teams, never()).save(any());
+    }
 
     @BeforeEach
     void setUp() {

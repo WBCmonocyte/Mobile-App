@@ -31,10 +31,28 @@ CREATE TABLE IF NOT EXISTS `tournament_teams` (
   KEY `idx_tournament_teams_tournament` (`tournament_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-ALTER TABLE `tournaments`
-  ADD COLUMN IF NOT EXISTS `entry_fee` int DEFAULT '0',
-  ADD COLUMN IF NOT EXISTS `prize_pool` varchar(200) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `contact_phone` varchar(40) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `description` varchar(600) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `sport_type` varchar(40) DEFAULT 'FOOTBALL',
-  ADD COLUMN IF NOT EXISTS `format_type` varchar(40) DEFAULT 'KNOCKOUT';
+-- MySQL 8. Skip columns already created by Hibernate or a previous run.
+SET @new_columns = CONCAT_WS(', ',
+  IF(EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'tournaments' AND column_name = 'entry_fee'),
+     NULL, 'ADD COLUMN `entry_fee` int DEFAULT ''0'''),
+  IF(EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'tournaments' AND column_name = 'prize_pool'),
+     NULL, 'ADD COLUMN `prize_pool` varchar(200) DEFAULT NULL'),
+  IF(EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'tournaments' AND column_name = 'contact_phone'),
+     NULL, 'ADD COLUMN `contact_phone` varchar(40) DEFAULT NULL'),
+  IF(EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'tournaments' AND column_name = 'description'),
+     NULL, 'ADD COLUMN `description` varchar(600) DEFAULT NULL'),
+  IF(EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'tournaments' AND column_name = 'sport_type'),
+     NULL, 'ADD COLUMN `sport_type` varchar(40) DEFAULT ''FOOTBALL'''),
+  IF(EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE() AND table_name = 'tournaments' AND column_name = 'format_type'),
+     NULL, 'ADD COLUMN `format_type` varchar(40) DEFAULT ''KNOCKOUT''')
+);
+SET @ddl = IF(@new_columns = '', 'SELECT 1', CONCAT('ALTER TABLE `tournaments` ', @new_columns));
+PREPARE migration_stmt FROM @ddl;
+EXECUTE migration_stmt;
+DEALLOCATE PREPARE migration_stmt;

@@ -14,6 +14,7 @@ import com.easysport.service.WalletService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -109,7 +110,7 @@ public class TournamentController {
     }
 
     @PostMapping("/{id}/register")
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<ApiResponse<Map<String, Object>>> registerTeam(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable String id,
@@ -122,7 +123,7 @@ public class TournamentController {
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui lòng đăng nhập để đăng ký giải đấu.");
         }
-        Tournament t = tournamentRepository.findById(id)
+        Tournament t = tournamentRepository.lockForRegistration(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -270,11 +271,9 @@ public class TournamentController {
             tmMap.put("tournamentId", tm.getTournamentId());
             tmMap.put("teamName", tm.getTeamName());
             tmMap.put("captainName", tm.getCaptainName() != null ? tm.getCaptainName() : "");
-            tmMap.put("captainPhone", tm.getCaptainPhone() != null ? tm.getCaptainPhone() : "");
             tmMap.put("feePaid", Boolean.TRUE.equals(tm.getFeePaid()));
             tmMap.put("checkedIn", Boolean.TRUE.equals(tm.getCheckedIn()));
             tmMap.put("groupName", tm.getGroupName() != null ? tm.getGroupName() : "");
-            tmMap.put("note", tm.getNote() != null ? tm.getNote() : "");
             tmMap.put("createdAt", tm.getCreatedAt() != null ? tm.getCreatedAt().toString() : "");
             teamMaps.add(tmMap);
 

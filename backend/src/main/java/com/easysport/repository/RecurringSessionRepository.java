@@ -18,10 +18,6 @@ public interface RecurringSessionRepository extends JpaRepository<RecurringSessi
 
     List<RecurringSession> findByCourtIdInOrderBySessionIndexAsc(List<String> courtIds);
 
-    Optional<RecurringSession> findByBookingId(String bookingId);
-
-    Optional<RecurringSession> findByReplacementBookingId(String replacementBookingId);
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM RecurringSession s WHERE s.id = :id")
     Optional<RecurringSession> lockById(@Param("id") String id);

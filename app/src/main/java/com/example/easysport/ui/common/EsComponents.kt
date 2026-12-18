@@ -1,12 +1,11 @@
 package com.example.easysport.ui.common
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,8 +40,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -232,13 +229,14 @@ fun EsPrimaryButton(
 }
 
 @Composable
-fun CourtImage(@DrawableRes res: Int, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
-    Image(
-        painter = painterResource(res),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = modifier.clip(RoundedCornerShape(corner)),
-    )
+fun CourtImage(sportType: String, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
+    val tint = Color(resolveMarkerSportKind(sportType).color)
+    Box(
+        modifier.clip(RoundedCornerShape(corner)).background(tint.copy(alpha = 0.10f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(sportIcon(sportType), sportType, tint = tint, modifier = Modifier.fillMaxSize(0.66f))
+    }
 }
 
 /** filled = true: sao đặc màu chủ đạo (màn tìm kiếm); false: sao viền vàng (màn Home). */
@@ -249,6 +247,10 @@ fun RatingRow(
     filled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    if (reviewCount <= 0) {
+        Text(tr("Chưa đánh giá", "No reviews"), color = EsColors.Body, fontSize = 12.sp, modifier = modifier)
+        return
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = if (filled) Icons.Rounded.Star else Icons.Outlined.StarBorder,

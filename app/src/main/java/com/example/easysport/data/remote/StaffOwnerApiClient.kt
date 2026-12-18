@@ -668,27 +668,6 @@ object StaffOwnerApiClient {
         }
     }
 
-    suspend fun updateCourtPricing(
-        courtId: String,
-        pricePerHour: Int,
-        morningPrice: Int,
-        afternoonPrice: Int,
-        eveningPrice: Int,
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val payload = JSONObject().apply {
-                put("pricePerHour", pricePerHour)
-                put("morningPrice", morningPrice)
-                put("afternoonPrice", afternoonPrice)
-                put("eveningPrice", eveningPrice)
-            }
-            val (code, body) = send("PUT", "${baseUrl()}/api/owner/courts/$courtId/pricing", payload.toString())
-            if (code !in 200..299) {
-                throw IllegalStateException(parseError(body, "Không thể cập nhật giá ($code)"))
-            }
-        }
-    }
-
     suspend fun createOwnerCourt(
         name: String,
         address: String,

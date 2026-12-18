@@ -1,5 +1,6 @@
 package com.example.easysport.ui.staff
 
+import com.example.easysport.ui.common.sportIcon
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.*
@@ -119,7 +119,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
@@ -234,7 +233,6 @@ fun StaffDashboardScreen(
             ProTopBar(
                 title = if (currentTab == StaffTab.HOME) staffName else tr(currentTab.title, currentTab.titleEn),
                 subtitle = if (currentTab == StaffTab.HOME) (assignedCourt?.name ?: roleLabel) else "$staffName · $roleLabel",
-                roleBadge = tr("NHÂN VIÊN", "STAFF"),
                 isRefreshing = isRefreshing,
                 onRefresh = { refreshAll() },
                 onLogout = { showLogoutConfirm = true },
@@ -1480,6 +1478,7 @@ private fun StaffPitchesTab(
                 }
 
                 PitchSlotCard(
+                    sportType = assignedCourt.sportType,
                     title = field.label,
                     subtitle = field.detail,
                     emptySubtitle = "Giá ${assignedCourt.pricePerHour.vnd()} đ/giờ · Sẵn sàng đón khách",
@@ -1507,6 +1506,7 @@ private fun StaffPitchesTab(
                 val waiting = bookings.firstOrNull { it.status in listOf("PAID", "DEPOSIT_PAID", "PENDING") && it.courtId == court.id }
 
                 PitchSlotCard(
+                    sportType = court.sportType,
                     title = court.name,
                     subtitle = "${court.sportType} · ${court.fields.size} sân con",
                     emptySubtitle = "Giá ${court.pricePerHour.vnd()} đ/giờ · Sân trống sẵn sàng",
@@ -1541,29 +1541,8 @@ private fun HeroGlassMetric(label: String, value: String, valueColor: Color, mod
 }
 
 @Composable
-private fun SegmentedToggleItem(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        color = if (selected) ProColors.Primary else Color.Transparent,
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Text(
-            text = text,
-            color = if (selected) Color.White else ProColors.SubInk,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
-        )
-    }
-}
-
-@Composable
 private fun PitchSlotCard(
+    sportType: String,
     title: String,
     subtitle: String,
     emptySubtitle: String,
@@ -1617,7 +1596,7 @@ private fun PitchSlotCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Outlined.SportsSoccer,
+                                sportIcon(sportType),
                                 contentDescription = null,
                                 tint = stripeColor,
                                 modifier = Modifier.size(20.dp)
@@ -3108,12 +3087,6 @@ private fun StaffShiftTab(
     }
 }
 
-private data class StaffCalendarDay(
-    val date: LocalDate,
-    val dateStr: String,
-    val weekday: String,
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StaffShiftCalendarCard(
@@ -3957,17 +3930,6 @@ internal fun StatMiniBox(label: String, value: String, valueColor: Color, modifi
         Text(value, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = valueColor, maxLines = 1)
         Text(label, fontSize = 11.5.sp, color = EsColors.Body, maxLines = 1)
     }
-}
-
-@Composable
-internal fun StatusBadge(text: String, textColor: Color, bgColor: Color) {
-    Text(
-        text = text,
-        color = textColor,
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(bgColor).padding(horizontal = 10.dp, vertical = 4.dp)
-    )
 }
 
 private fun formatServiceSummary(rawNote: String): String {
