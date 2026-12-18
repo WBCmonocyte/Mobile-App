@@ -195,6 +195,8 @@ fun ProTopBar(
     onLogout: () -> Unit,
     onBack: (() -> Unit)? = null,
     onProfileClick: (() -> Unit)? = null,
+    unreadNotificationCount: Int = 0,
+    onNotificationsClick: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val currentLang = LocalAppLanguage.current
@@ -255,8 +257,15 @@ fun ProTopBar(
             Spacer(Modifier.width(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (onNotificationsClick != null) {
+                    RoleNotificationBellButton(
+                        unreadCount = unreadNotificationCount,
+                        onClick = onNotificationsClick,
+                        modifier = Modifier.size(38.dp),
+                    )
+                }
                 if (onProfileClick != null) {
                     Surface(
                         color = ProColors.PrimarySoft,

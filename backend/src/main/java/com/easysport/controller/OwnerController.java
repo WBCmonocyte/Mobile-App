@@ -60,6 +60,9 @@ public class OwnerController {
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
 
+    @Autowired(required = false)
+    private com.easysport.service.NotificationService notificationService;
+
     public OwnerController(AuthService authService,
                            BookingRepository bookingRepository,
                            CourtRepository courtRepository,
@@ -802,6 +805,16 @@ public class OwnerController {
         String notes = String.valueOf(body.getOrDefault("notes", ""));
 
         StaffShift shift = shiftPlanningService.assign(staff, shiftDate, shiftSlot, duty, notes, courtId, courtName);
+        if (notificationService != null) {
+            notificationService.createNotification(
+                    staff.getId(),
+                    "SHIFT_ASSIGNED",
+                    "Bạn có ca trực mới",
+                    courtName + " · " + shift.getShiftDate() + " · " + shift.getShiftSlot() + " (" + duty + ")",
+                    null,
+                    "shift_assign_" + shift.getId()
+            );
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã phân ca thành công cho " + staff.getFullName(), shift));
     }
 
@@ -860,6 +873,16 @@ public class OwnerController {
         report.setStatus("CONFIRMED");
         report.setConfirmedBy(owner.getFullName());
         shiftReportRepository.save(report);
+        if (notificationService != null && report.getStaffId() != null) {
+            notificationService.createNotification(
+                    report.getStaffId(),
+                    "SHIFT_REPORT_CONFIRMED",
+                    "Báo cáo két đã được duyệt",
+                    "Chủ sân " + owner.getFullName() + " đã xác nhận thu đủ két tiền (" + report.getCourtName() + " · " + report.getShiftDate() + ").",
+                    null,
+                    "shift_rep_ok_" + report.getId() + "_" + System.currentTimeMillis()
+            );
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã xác nhận thu đủ két tiền", report));
     }
 
@@ -889,6 +912,16 @@ public class OwnerController {
         String oldNote = report.getHandoverNote() != null ? report.getHandoverNote().trim() : "";
         report.setHandoverNote(oldNote.isEmpty() ? "[Chủ sân: " + ownerNote + "]" : oldNote + " · [Chủ sân: " + ownerNote + "]");
         shiftReportRepository.save(report);
+        if (notificationService != null && report.getStaffId() != null) {
+            notificationService.createNotification(
+                    report.getStaffId(),
+                    "SHIFT_REPORT_REJECTED",
+                    "Báo cáo két cần kiểm tra lại",
+                    report.getCourtName() + " · Ghi chú chủ sân: " + ownerNote,
+                    null,
+                    "shift_rep_rej_" + report.getId() + "_" + System.currentTimeMillis()
+            );
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã đánh dấu báo cáo cần kiểm lại", report));
     }
 

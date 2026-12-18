@@ -77,6 +77,9 @@ public class StaffController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private PaymentRepository paymentRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.easysport.service.NotificationService notificationService;
+
     public StaffController(AuthService authService,
                            BookingRepository bookingRepository,
                            CourtRepository courtRepository,
@@ -1141,6 +1144,7 @@ public class StaffController {
         );
         report.setShiftId(targetShift.getId());
         shiftReportRepository.save(report);
+        notifyCourtOwnerShiftReport(courtId, courtName, staff.getFullName(), cashAmount, qrAmount, "Báo cáo bàn giao két mới", "rep_sub_" + report.getId());
         return ResponseEntity.ok(ApiResponse.success("Đã nộp báo cáo bàn giao két cho Chủ sân", report));
     }
 
@@ -1174,7 +1178,24 @@ public class StaffController {
         report.setStatus("PENDING");
         report.setConfirmedBy(null);
         shiftReportRepository.save(report);
+        notifyCourtOwnerShiftReport(report.getCourtId(), report.getCourtName(), report.getStaffName(), report.getCashAmount(), report.getQrAmount(), "Nhân viên giải trình lại báo cáo két", "rep_resub_" + report.getId() + "_" + System.currentTimeMillis());
         return ResponseEntity.ok(ApiResponse.success("Đã gửi giải trình đối soát lại cho Chủ sân", report));
+    }
+
+    private void notifyCourtOwnerShiftReport(String courtId, String courtName, String staffName, int cashAmt, int qrAmt, String title, String dedupKey) {
+        if (notificationService == null || courtId == null) return;
+        courtRepository.findById(courtId).ifPresent(court -> {
+            if (court.getOwnerId() != null && !court.getOwnerId().isBlank()) {
+                notificationService.createNotification(
+                        court.getOwnerId(),
+                        "SHIFT_REPORT_SUBMITTED",
+                        title,
+                        staffName + " nộp két " + courtName + " · Tiền mặt: " + String.format("%,d", cashAmt) + "đ · QR: " + String.format("%,d", qrAmt) + "đ",
+                        null,
+                        dedupKey
+                );
+            }
+        });
     }
 
     private StaffShift resolveTargetShiftForReport(User actor, String requestedShiftId) {

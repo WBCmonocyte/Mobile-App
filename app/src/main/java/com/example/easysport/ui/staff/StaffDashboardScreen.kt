@@ -87,7 +87,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.easysport.data.repository.CourtStore
 import com.example.easysport.data.repository.PaymentReturnBus
+import com.example.easysport.data.repository.NetworkNotificationRepository
 import com.example.easysport.data.repository.UserStore
+import com.example.easysport.ui.common.RoleNotificationInboxSheet
+import com.example.easysport.ui.home.AppNotification
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsMotion
@@ -155,6 +158,10 @@ fun StaffDashboardScreen(
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var staffNotifications by remember { mutableStateOf<List<AppNotification>>(emptyList()) }
+    var unreadNotifCount by remember { mutableIntStateOf(0) }
+    var isLoadingNotifs by remember { mutableStateOf(false) }
     var showWalkInSheet by remember { mutableStateOf(false) }
     var walkInPreselectedCourt by remember { mutableStateOf<Court?>(null) }
     var walkInPreselectedField by remember { mutableStateOf<String?>(null) }
@@ -183,6 +190,7 @@ fun StaffDashboardScreen(
             StaffOwnerApiClient.getStaffInventory().onSuccess { inventoryItems = it }
             StaffOwnerApiClient.getStaffInventoryTransactions().onSuccess { inventoryTransactions = it }
             runCatching { StaffOwnerApiClient.getStaffTournaments() }.onSuccess { staffTournaments = it }
+            NetworkNotificationRepository.getUnreadCount().onSuccess { unreadNotifCount = it }
             isRefreshing = false
         }
     }
@@ -234,6 +242,18 @@ fun StaffDashboardScreen(
                     { currentTab = StaffTab.HOME }
                 } else null,
                 onProfileClick = { showProfileDialog = true },
+                unreadNotificationCount = unreadNotifCount,
+                onNotificationsClick = {
+                    showNotificationsSheet = true
+                    scope.launch {
+                        isLoadingNotifs = true
+                        NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                            staffNotifications = list
+                            unreadNotifCount = list.count { !it.isRead }
+                        }
+                        isLoadingNotifs = false
+                    }
+                },
             )
         },
         bottomBar = {
@@ -588,6 +608,41 @@ fun StaffDashboardScreen(
                 }
             }
         }
+    }
+
+    if (showNotificationsSheet) {
+        RoleNotificationInboxSheet(
+            title = "Thông báo Nhân viên",
+            notifications = staffNotifications,
+            isLoading = isLoadingNotifs,
+            onRefresh = {
+                scope.launch {
+                    isLoadingNotifs = true
+                    NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                        staffNotifications = list
+                        unreadNotifCount = list.count { !it.isRead }
+                    }
+                    isLoadingNotifs = false
+                }
+            },
+            onMarkRead = { id ->
+                scope.launch {
+                    NetworkNotificationRepository.markRead(id).onSuccess {
+                        staffNotifications = staffNotifications.map { if (it.id == id) it.copy(isRead = true) else it }
+                        unreadNotifCount = staffNotifications.count { !it.isRead }
+                    }
+                }
+            },
+            onMarkAllRead = {
+                scope.launch {
+                    NetworkNotificationRepository.markAllRead().onSuccess {
+                        staffNotifications = staffNotifications.map { it.copy(isRead = true) }
+                        unreadNotifCount = 0
+                    }
+                }
+            },
+            onDismiss = { showNotificationsSheet = false },
+        )
     }
 
     if (showLogoutConfirm) {

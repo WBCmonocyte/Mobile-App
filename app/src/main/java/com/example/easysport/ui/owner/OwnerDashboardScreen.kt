@@ -100,7 +100,10 @@ import com.example.easysport.data.model.StaffShiftItem
 import com.example.easysport.data.model.StaffWorkload
 import com.example.easysport.data.remote.StaffOwnerApiClient
 import com.example.easysport.data.repository.CourtStore
+import com.example.easysport.data.repository.NetworkNotificationRepository
 import com.example.easysport.data.repository.UserStore
+import com.example.easysport.ui.common.RoleNotificationInboxSheet
+import com.example.easysport.ui.home.AppNotification
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsMotion
@@ -172,6 +175,10 @@ fun OwnerDashboardScreen(
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var ownerNotifications by remember { mutableStateOf<List<AppNotification>>(emptyList()) }
+    var unreadNotifCount by remember { mutableIntStateOf(0) }
+    var isLoadingNotifs by remember { mutableStateOf(false) }
     var showAssignSheet by remember { mutableStateOf(false) }
     var assignInitialDate by remember { mutableStateOf<String?>(null) }
     var assignInitialSlot by remember { mutableStateOf<String?>(null) }
@@ -239,6 +246,7 @@ fun OwnerDashboardScreen(
             StaffOwnerApiClient.getOwnerInventoryStats(targetInvBranch, targetInvPeriod, targetStartDate, targetEndDate).onSuccess { inventoryStats = it }
             runCatching { StaffOwnerApiClient.getOwnerSuppliers() }.onSuccess { suppliers = it }
             runCatching { StaffOwnerApiClient.getOwnerTournaments() }.onSuccess { tournaments = it }
+            NetworkNotificationRepository.getUnreadCount().onSuccess { unreadNotifCount = it }
             isRefreshing = false
         }
     }
@@ -308,6 +316,18 @@ fun OwnerDashboardScreen(
                     { currentScreen = OwnerScreen.HOME }
                 } else null,
                 onProfileClick = { showProfileDialog = true },
+                unreadNotificationCount = unreadNotifCount,
+                onNotificationsClick = {
+                    showNotificationsSheet = true
+                    scope.launch {
+                        isLoadingNotifs = true
+                        NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                            ownerNotifications = list
+                            unreadNotifCount = list.count { !it.isRead }
+                        }
+                        isLoadingNotifs = false
+                    }
+                },
             )
         },
         bottomBar = {
@@ -731,6 +751,41 @@ fun OwnerDashboardScreen(
             roleLabel = "CHỦ SÂN",
             onDismiss = { showProfileDialog = false },
             onRequestLogout = { showLogoutConfirm = true },
+        )
+    }
+
+    if (showNotificationsSheet) {
+        RoleNotificationInboxSheet(
+            title = "Thông báo Chủ sân",
+            notifications = ownerNotifications,
+            isLoading = isLoadingNotifs,
+            onRefresh = {
+                scope.launch {
+                    isLoadingNotifs = true
+                    NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                        ownerNotifications = list
+                        unreadNotifCount = list.count { !it.isRead }
+                    }
+                    isLoadingNotifs = false
+                }
+            },
+            onMarkRead = { id ->
+                scope.launch {
+                    NetworkNotificationRepository.markRead(id).onSuccess {
+                        ownerNotifications = ownerNotifications.map { if (it.id == id) it.copy(isRead = true) else it }
+                        unreadNotifCount = ownerNotifications.count { !it.isRead }
+                    }
+                }
+            },
+            onMarkAllRead = {
+                scope.launch {
+                    NetworkNotificationRepository.markAllRead().onSuccess {
+                        ownerNotifications = ownerNotifications.map { it.copy(isRead = true) }
+                        unreadNotifCount = 0
+                    }
+                }
+            },
+            onDismiss = { showNotificationsSheet = false },
         )
     }
 
