@@ -1,7 +1,16 @@
 package com.example.easysport.ui.owner
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
@@ -31,12 +41,13 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -46,9 +57,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.easysport.BuildConfig
 import com.example.easysport.data.model.BranchFieldItem
 import com.example.easysport.data.model.BranchRevenueItem
 import com.example.easysport.data.model.Court
@@ -65,19 +76,19 @@ import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.vnd
 import com.example.easysport.ui.map.MarkerSportKind
-import com.example.easysport.ui.map.createCourtMarkerBitmap
 import com.example.easysport.ui.map.resolveMarkerSportKind
 import com.example.easysport.ui.staff.ShiftStatusBadge
 import com.example.easysport.ui.staff.StatMiniBox
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.rememberCameraPositionState
-import com.google.maps.android.compose.rememberMarkerState
 import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
+import org.osmdroid.views.overlay.Marker as OsmMarker
+import java.io.File
 
 private data class DistrictPreset(
     val label: String,
@@ -126,33 +137,15 @@ internal fun OwnerBranchesMapCard(
             else -> branches.filter { it.latitude != null && it.longitude != null }
         }
         if (pool.isNotEmpty()) {
-            LatLng(
+            GeoPoint(
                 pool.mapNotNull { it.latitude }.average(),
                 pool.mapNotNull { it.longitude }.average(),
             )
         } else {
-            LatLng(21.0285, 105.8048)
+            GeoPoint(21.0285, 105.8048)
         }
     }
-    val cameraPositionState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(regionCenter, 12.2f)
-    }
-
-    LaunchedEffect(selectedBranchId, activeRegion) {
-        val target = selectedBranch
-        if (target?.latitude != null && target.longitude != null) {
-            runCatching {
-                cameraPositionState.animate(
-                    CameraUpdateFactory.newLatLngZoom(LatLng(target.latitude, target.longitude), 15.2f)
-                )
-            }
-        } else {
-            val zoom = if (activeRegion == "ALL" && hanoiBranches.isNotEmpty() && hcmBranches.isNotEmpty()) 5.6f else 12.2f
-            runCatching {
-                cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(regionCenter, zoom))
-            }
-        }
-    }
+    val regionZoom = if (activeRegion == "ALL" && hanoiBranches.isNotEmpty() && hcmBranches.isNotEmpty()) 6.0 else 12.6
 
     ProCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -166,10 +159,10 @@ internal fun OwnerBranchesMapCard(
                     Text("Bản đồ vị trí chi nhánh", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = ProColors.Ink)
                 }
                 ProStatusDotPill(
-                    "Google Maps",
-                    if (BuildConfig.HAS_MAPS_API_KEY) ProColors.Emerald else ProColors.Amber,
-                    if (BuildConfig.HAS_MAPS_API_KEY) ProColors.Emerald else ProColors.Amber,
-                    if (BuildConfig.HAS_MAPS_API_KEY) ProColors.EmeraldBg else ProColors.AmberBg,
+                    "OpenStreetMap",
+                    ProColors.Emerald,
+                    ProColors.Emerald,
+                    ProColors.EmeraldBg,
                 )
             }
 
@@ -209,70 +202,14 @@ internal fun OwnerBranchesMapCard(
                 if (isPreview) {
                     Text("Bản đồ Preview", color = ProColors.Muted)
                 } else {
-                    GoogleMap(
+                    OsmBranchesMapView(
+                        branches = branches,
+                        selectedBranchId = selectedBranchId,
+                        centerPoint = regionCenter,
+                        defaultZoom = regionZoom,
+                        onSelectBranch = { onSelectBranch(it.courtId) },
                         modifier = Modifier.fillMaxSize(),
-                        cameraPositionState = cameraPositionState,
-                        uiSettings = MapUiSettings(
-                            myLocationButtonEnabled = false,
-                            zoomControlsEnabled = true,
-                            compassEnabled = true,
-                            mapToolbarEnabled = false
-                        )
-                    ) {
-                        val markerIcons = remember(context) {
-                            buildMap {
-                                MarkerSportKind.entries.forEach { kind ->
-                                    put(kind to false, createCourtMarkerBitmap(context, kind, isSelected = false))
-                                    put(kind to true, createCourtMarkerBitmap(context, kind, isSelected = true))
-                                }
-                            }
-                        }
-                        branches.forEach { br ->
-                            val lat = br.latitude ?: return@forEach
-                            val lng = br.longitude ?: return@forEach
-                            val isSelected = br.courtId == selectedBranchId
-                            val sportKind = resolveMarkerSportKind(br.sportType)
-                            Marker(
-                                state = rememberMarkerState(key = "${br.courtId}_${lat}_${lng}", position = LatLng(lat, lng)),
-                                title = br.courtName,
-                                snippet = "${br.sportType} · ${br.fieldCount} sân con",
-                                icon = markerIcons[sportKind to isSelected],
-                                anchor = Offset(0.5f, 1.0f),
-                                zIndex = if (isSelected) 2f else 1f,
-                                onClick = {
-                                    onSelectBranch(br.courtId)
-                                    false
-                                }
-                            )
-                        }
-                    }
-
-                    if (!BuildConfig.HAS_MAPS_API_KEY) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                            shadowElevation = 3.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(8.dp)
-                                .fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(Icons.Rounded.Info, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = "Thêm MAPS_API_KEY vào local.properties để hiển thị nền Google Maps.",
-                                    fontSize = 11.5.sp,
-                                    color = Color(0xFF92400E),
-                                    lineHeight = 15.sp,
-                                )
-                            }
-                        }
-                    }
+                    )
                 }
             }
 
@@ -344,25 +281,17 @@ internal fun MapLocationPickerDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var picked by remember { mutableStateOf(LatLng(initialLat, initialLng)) }
+    var pickedLat by remember { mutableDoubleStateOf(initialLat) }
+    var pickedLng by remember { mutableDoubleStateOf(initialLng) }
     var isFetchingGps by remember { mutableStateOf(false) }
-
-    val cameraState = rememberCameraPositionState {
-        position = CameraPosition.fromLatLngZoom(LatLng(initialLat, initialLng), 14.5f)
-    }
-    val markerState = rememberMarkerState(position = picked)
-
-    LaunchedEffect(picked) {
-        markerState.position = picked
-        runCatching { cameraState.animate(CameraUpdateFactory.newLatLng(picked)) }
-    }
 
     val fetchGps: () -> Unit = {
         scope.launch {
             isFetchingGps = true
             when (val res = LocationHelper.getCurrentLocation(context)) {
                 is LocationFetchResult.Success -> {
-                    picked = LatLng(res.latitude, res.longitude)
+                    pickedLat = res.latitude
+                    pickedLng = res.longitude
                     Toast.makeText(context, "Đã lấy vị trí GPS hiện tại", Toast.LENGTH_SHORT).show()
                 }
                 is LocationFetchResult.GpsDisabled -> {
@@ -410,8 +339,8 @@ internal fun MapLocationPickerDialog(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(HCMC_PRESETS) { p ->
                         FilterChip(
-                            selected = kotlin.math.abs(picked.latitude - p.lat) < 0.004 && kotlin.math.abs(picked.longitude - p.lng) < 0.004,
-                            onClick = { picked = LatLng(p.lat, p.lng) },
+                            selected = kotlin.math.abs(pickedLat - p.lat) < 0.004 && kotlin.math.abs(pickedLng - p.lng) < 0.004,
+                            onClick = { pickedLat = p.lat; pickedLng = p.lng },
                             label = { Text(p.label, fontSize = 12.sp) }
                         )
                     }
@@ -425,45 +354,15 @@ internal fun MapLocationPickerDialog(
                         .border(1.dp, ProColors.Border, RoundedCornerShape(14.dp))
                 ) {
                     if (!isPreview) {
-                        GoogleMap(
-                            modifier = Modifier.fillMaxSize(),
-                            cameraPositionState = cameraState,
-                            onMapClick = { latLng -> picked = latLng },
-                            uiSettings = MapUiSettings(
-                                myLocationButtonEnabled = false,
-                                zoomControlsEnabled = true,
-                                compassEnabled = true,
-                                mapToolbarEnabled = false
-                            )
-                        ) {
-                            Marker(
-                                state = markerState,
-                                title = "Vị trí chi nhánh",
-                                snippet = String.format("%.5f, %.5f", picked.latitude, picked.longitude)
-                            )
-                        }
-                        if (!BuildConfig.HAS_MAPS_API_KEY) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFFFFBEB),
-                                border = BorderStroke(1.dp, Color(0xFFFDE68A)),
-                                shadowElevation = 3.dp,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(8.dp)
-                                    .fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Thêm MAPS_API_KEY vào local.properties để hiển thị nền Google Maps.",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF92400E),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                        }
+                        OsmLocationPickerMapView(
+                            currentLat = pickedLat,
+                            currentLng = pickedLng,
+                            onLocationPicked = { lat, lng -> pickedLat = lat; pickedLng = lng },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     } else {
                         Box(Modifier.fillMaxSize().background(ProColors.Surface), contentAlignment = Alignment.Center) {
-                            Text("Google Maps Preview", color = ProColors.Muted)
+                            Text("OpenStreetMap Preview", color = ProColors.Muted)
                         }
                     }
 
@@ -486,7 +385,7 @@ internal fun MapLocationPickerDialog(
 
                 Surface(color = ProColors.Surface, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = String.format("Tọa độ đã chọn: %.5f, %.5f", picked.latitude, picked.longitude),
+                        text = String.format("Tọa độ đã chọn: %.5f, %.5f", pickedLat, pickedLng),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = ProColors.Primary,
@@ -499,7 +398,7 @@ internal fun MapLocationPickerDialog(
                         Text("Hủy")
                     }
                     Button(
-                        onClick = { onPicked(picked.latitude, picked.longitude) },
+                        onClick = { onPicked(pickedLat, pickedLng) },
                         modifier = Modifier.weight(1.2f).height(44.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary)
@@ -1267,6 +1166,291 @@ internal fun InteractiveWeekCalendarStrip(
                         .clip(CircleShape)
                         .background(if (selected) Color.White else dotColor)
                 )
+            }
+        }
+    }
+}
+
+private val OSM_STREET_TILE_SOURCE = XYTileSource(
+    "OsmEasySport",
+    1,
+    19,
+    256,
+    ".png",
+    arrayOf("https://tile.openstreetmap.org/"),
+    "© OpenStreetMap contributors"
+)
+
+private fun ensureOsmConfigured(context: Context) {
+    val cfg = Configuration.getInstance()
+    cfg.userAgentValue = "EasySportVenueManager/1.0 (Android)"
+    val basePath = File(context.cacheDir, "osmdroid")
+    val tileCache = File(basePath, "tiles")
+    if (!tileCache.exists()) tileCache.mkdirs()
+    cfg.osmdroidBasePath = basePath
+    cfg.osmdroidTileCache = tileCache
+}
+
+private fun sportPinColorInt(sportType: String?): Int = when (resolveMarkerSportKind(sportType)) {
+    MarkerSportKind.FOOTBALL -> 0xFF059669.toInt()   // Emerald
+    MarkerSportKind.BADMINTON -> 0xFF0284C7.toInt()  // Sky
+    MarkerSportKind.PICKLEBALL -> 0xFFD97706.toInt() // Amber
+    else -> 0xFF1E3A8A.toInt()                       // Primary Navy
+}
+
+private fun createPinDrawable(context: Context, fillColorInt: Int, isSelected: Boolean): Drawable {
+    val density = context.resources.displayMetrics.density
+    val sizePx = ((if (isSelected) 36f else 24f) * density).toInt().coerceAtLeast(24)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val c = AndroidCanvas(bmp)
+    val cx = sizePx / 2f
+    val cy = sizePx / 2f
+
+    if (isSelected) {
+        val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fillColorInt
+            alpha = 72
+        }
+        c.drawCircle(cx, cy, sizePx * 0.48f, haloPaint)
+    }
+
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    val outerRadius = if (isSelected) sizePx * 0.34f else sizePx * 0.42f
+    c.drawCircle(cx, cy, outerRadius, borderPaint)
+
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColorInt }
+    c.drawCircle(cx, cy, outerRadius - 2.2f * density, fillPaint)
+
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    c.drawCircle(cx, cy, outerRadius * 0.34f, dotPaint)
+
+    return BitmapDrawable(context.resources, bmp)
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+internal fun OsmBranchesMapView(
+    branches: List<BranchRevenueItem>,
+    selectedBranchId: String?,
+    centerPoint: GeoPoint,
+    defaultZoom: Double = 12.6,
+    onSelectBranch: (BranchRevenueItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    remember { ensureOsmConfigured(context); true }
+
+    var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+    val onSelectState by rememberUpdatedState(onSelectBranch)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            mapViewRef?.onPause()
+            mapViewRef?.onDetach()
+        }
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { ctx ->
+                ensureOsmConfigured(ctx)
+                MapView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setTileSource(OSM_STREET_TILE_SOURCE)
+                    setMultiTouchControls(true)
+                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                    controller.setZoom(defaultZoom)
+                    controller.setCenter(centerPoint)
+                    setOnTouchListener { v, event ->
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
+                    onResume()
+                    mapViewRef = this
+                }
+            },
+            update = { mv ->
+                mapViewRef = mv
+                mv.overlays.clear()
+
+                var selectedMarker: OsmMarker? = null
+                branches.forEach { br ->
+                    val lat = br.latitude ?: return@forEach
+                    val lng = br.longitude ?: return@forEach
+                    val isSel = br.courtId == selectedBranchId
+                    val m = OsmMarker(mv).apply {
+                        position = GeoPoint(lat, lng)
+                        setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_CENTER)
+                        title = br.courtName
+                        snippet = "${br.sportType} · ${br.fieldCount} sân con"
+                        icon = createPinDrawable(context, sportPinColorInt(br.sportType), isSel)
+                        setOnMarkerClickListener { marker, _ ->
+                            onSelectState(br)
+                            marker.showInfoWindow()
+                            true
+                        }
+                    }
+                    mv.overlays.add(m)
+                    if (isSel) selectedMarker = m
+                }
+
+                val selBranch = selectedBranchId?.let { id -> branches.firstOrNull { it.courtId == id } }
+                if (selBranch?.latitude != null && selBranch.longitude != null) {
+                    mv.controller.animateTo(GeoPoint(selBranch.latitude, selBranch.longitude), 15.5, 450L)
+                    selectedMarker?.showInfoWindow()
+                } else {
+                    mv.controller.animateTo(centerPoint, defaultZoom, 450L)
+                }
+                mv.invalidate()
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(34.dp).clickable { mapViewRef?.controller?.zoomIn() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ZoomIn, contentDescription = "Phóng to", modifier = Modifier.size(18.dp), tint = ProColors.Primary)
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(34.dp).clickable { mapViewRef?.controller?.zoomOut() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ZoomOut, contentDescription = "Thu nhỏ", modifier = Modifier.size(18.dp), tint = ProColors.Ink)
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(34.dp).clickable {
+                    mapViewRef?.controller?.animateTo(centerPoint, defaultZoom, 400L)
+                }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.CenterFocusStrong, contentDescription = "Về cụm sân", modifier = Modifier.size(16.dp), tint = ProColors.Primary)
+                }
+            }
+        }
+    }
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+internal fun OsmLocationPickerMapView(
+    currentLat: Double,
+    currentLng: Double,
+    onLocationPicked: (Double, Double) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    remember { ensureOsmConfigured(context); true }
+
+    var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+    val onPickedState by rememberUpdatedState(onLocationPicked)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            mapViewRef?.onPause()
+            mapViewRef?.onDetach()
+        }
+    }
+
+    Box(modifier = modifier) {
+        AndroidView(
+            factory = { ctx ->
+                ensureOsmConfigured(ctx)
+                MapView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setTileSource(OSM_STREET_TILE_SOURCE)
+                    setMultiTouchControls(true)
+                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+                    controller.setZoom(15.2)
+                    controller.setCenter(GeoPoint(currentLat, currentLng))
+                    setOnTouchListener { v, event ->
+                        when (event.action) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                        false
+                    }
+                    onResume()
+                    mapViewRef = this
+                }
+            },
+            update = { mv ->
+                mapViewRef = mv
+                mv.overlays.clear()
+
+                val tapOverlay = MapEventsOverlay(object : MapEventsReceiver {
+                    override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
+                        onPickedState(p.latitude, p.longitude)
+                        return true
+                    }
+                    override fun longPressHelper(p: GeoPoint): Boolean {
+                        onPickedState(p.latitude, p.longitude)
+                        return true
+                    }
+                })
+                mv.overlays.add(tapOverlay)
+
+                val pin = OsmMarker(mv).apply {
+                    position = GeoPoint(currentLat, currentLng)
+                    setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_CENTER)
+                    title = "Vị trí chi nhánh"
+                    snippet = String.format("%.5f, %.5f", currentLat, currentLng)
+                    icon = createPinDrawable(context, 0xFFDC2626.toInt(), true)
+                }
+                mv.overlays.add(pin)
+                mv.controller.animateTo(GeoPoint(currentLat, currentLng))
+                mv.invalidate()
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(34.dp).clickable { mapViewRef?.controller?.zoomIn() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ZoomIn, contentDescription = "Phóng to", modifier = Modifier.size(18.dp), tint = ProColors.Primary)
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 3.dp,
+                modifier = Modifier.size(34.dp).clickable { mapViewRef?.controller?.zoomOut() }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.ZoomOut, contentDescription = "Thu nhỏ", modifier = Modifier.size(18.dp), tint = ProColors.Ink)
+                }
             }
         }
     }

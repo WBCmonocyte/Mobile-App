@@ -93,6 +93,7 @@ dependencies {
     implementation(libs.maps.compose)
     implementation(libs.play.services.maps)
     implementation(libs.play.services.location)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
