@@ -342,8 +342,10 @@ public class ShiftPlanningService {
         Map<String, Map<String, List<StaffShift>>> grid = new HashMap<>();
 
         for (StaffShift s : weekShifts) {
-            hoursByStaff.merge(s.getStaffId(), hoursOf(s.getShiftSlot()), Double::sum);
-            countByStaff.merge(s.getStaffId(), 1, Integer::sum);
+            if (!"MISSED".equalsIgnoreCase(s.getStatus())) {
+                hoursByStaff.merge(s.getStaffId(), hoursOf(s.getShiftSlot()), Double::sum);
+                countByStaff.merge(s.getStaffId(), 1, Integer::sum);
+            }
             if (s.getLateMinutes() != null && s.getLateMinutes() > 0) {
                 lateCountByStaff.merge(s.getStaffId(), 1, Integer::sum);
                 lateMinutesByStaff.merge(s.getStaffId(), s.getLateMinutes(), Integer::sum);
@@ -680,7 +682,23 @@ public class ShiftPlanningService {
 
         ensureShiftActor(actor, shift);
         if (!"UPCOMING".equalsIgnoreCase(shift.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ca đã chấm công");
+            String errMsg = "MISSED".equalsIgnoreCase(shift.getStatus())
+                    ? "Ca làm việc này đã quá giờ chấm công."
+                    : "Ca đã chấm công hoặc đã kết thúc.";
+            throw new ResponseStatusException(HttpStatus.CONFLICT, errMsg);
+        }
+
+        // Chặn chấm công 2 ca ACTIVE song song: tự đóng ca quá hạn trước rồi kiểm tra
+        List<StaffShift> staffAllShifts = staffShiftRepository.findByStaffIdOrderByCreatedAtDesc(shift.getStaffId());
+        autoCloseExpiredActiveShifts(staffAllShifts);
+        for (StaffShift other : staffAllShifts) {
+            if (!other.getId().equals(shift.getId()) && "ACTIVE".equalsIgnoreCase(other.getStatus())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        String.format("Bạn đang có ca chưa kết thúc (%s ngày %s). Vui lòng kết thúc ca cũ trước khi chấm công ca mới.",
+                                other.getShiftSlot(), other.getShiftDate())
+                );
+            }
         }
 
         LocalDateTime now = LocalDateTime.now(clock);
@@ -762,7 +780,8 @@ public class ShiftPlanningService {
     }
 
     /**
-     * Tự động đóng các ca ACTIVE đã quá giờ kết thúc (>30 phút) hoặc để qua ngày.
+     * Tự động đóng các ca ACTIVE đã quá giờ kết thúc (>30 phút) hoặc để qua ngày,
+     * đồng thời chuyển các ca UPCOMING đã quá giờ kết thúc (không chấm công) sang MISSED.
      */
     public void autoCloseExpiredActiveShifts(List<StaffShift> shifts) {
         if (shifts == null || shifts.isEmpty()) {
@@ -772,7 +791,7 @@ public class ShiftPlanningService {
         LocalDate today = now.toLocalDate();
         List<StaffShift> toSave = new ArrayList<>();
         for (StaffShift s : shifts) {
-            if (s == null || !"ACTIVE".equalsIgnoreCase(s.getStatus())) {
+            if (s == null) {
                 continue;
             }
             LocalDate shiftDate = parseDateOrNull(s.getShiftDate());
@@ -780,22 +799,38 @@ public class ShiftPlanningService {
                 continue;
             }
             LocalTime[] times = timesOf(s.getShiftSlot());
-            boolean expired = shiftDate.isBefore(today);
-            if (!expired && times != null && enforceTimeWindow) {
-                LocalDateTime graceEnd = shiftDate.atTime(times[1]).plusMinutes(30);
-                expired = now.isAfter(graceEnd);
-            }
-            if (expired) {
-                s.setStatus("COMPLETED");
-                if (s.getCheckOutTime() == null || s.getCheckOutTime().isBlank()) {
-                    s.setCheckOutTime(times != null ? times[1].format(TIME_FORMAT) : "23:59");
+            if ("ACTIVE".equalsIgnoreCase(s.getStatus())) {
+                boolean expired = shiftDate.isBefore(today);
+                if (!expired && times != null && enforceTimeWindow) {
+                    LocalDateTime graceEnd = shiftDate.atTime(times[1]).plusMinutes(30);
+                    expired = now.isAfter(graceEnd);
                 }
-                String autoNote = "[Hệ thống tự đóng ca do quá giờ/qua ngày]";
-                String existingNotes = s.getNotes() != null ? s.getNotes().trim() : "";
-                if (!existingNotes.contains(autoNote)) {
-                    s.setNotes(existingNotes.isEmpty() ? autoNote : existingNotes + " | " + autoNote);
+                if (expired) {
+                    s.setStatus("COMPLETED");
+                    if (s.getCheckOutTime() == null || s.getCheckOutTime().isBlank()) {
+                        s.setCheckOutTime(times != null ? times[1].format(TIME_FORMAT) : "23:59");
+                    }
+                    String autoNote = "[Hệ thống tự đóng ca do quá giờ/qua ngày]";
+                    String existingNotes = s.getNotes() != null ? s.getNotes().trim() : "";
+                    if (!existingNotes.contains(autoNote)) {
+                        s.setNotes(existingNotes.isEmpty() ? autoNote : existingNotes + " | " + autoNote);
+                    }
+                    toSave.add(s);
                 }
-                toSave.add(s);
+            } else if ("UPCOMING".equalsIgnoreCase(s.getStatus())) {
+                boolean missed = shiftDate.isBefore(today);
+                if (!missed && times != null && enforceTimeWindow) {
+                    missed = now.isAfter(shiftDate.atTime(times[1]));
+                }
+                if (missed) {
+                    s.setStatus("MISSED");
+                    String missedNote = "[Quá giờ ca - chưa chấm công]";
+                    String existingNotes = s.getNotes() != null ? s.getNotes().trim() : "";
+                    if (!existingNotes.contains(missedNote)) {
+                        s.setNotes(existingNotes.isEmpty() ? missedNote : existingNotes + " | " + missedNote);
+                    }
+                    toSave.add(s);
+                }
             }
         }
         if (!toSave.isEmpty()) {

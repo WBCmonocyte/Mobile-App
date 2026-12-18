@@ -297,9 +297,13 @@ fun StaffDashboardScreen(
                     waitingCount = waitingCount,
                     onNavigate = { currentTab = it },
                     onQuickWalkIn = {
-                        walkInPreselectedCourt = assignedCourt
-                        walkInPreselectedField = null
-                        showWalkInSheet = true
+                        if (currentShiftForContext == null || currentShiftForContext.status != "ACTIVE") {
+                            showOutOfShiftDialog = true
+                        } else {
+                            walkInPreselectedCourt = assignedCourt
+                            walkInPreselectedField = null
+                            showWalkInSheet = true
+                        }
                     },
                 )
                 StaffTab.PITCHES -> StaffPitchesTab(
@@ -823,10 +827,14 @@ fun StaffDashboardScreen(
     }
 
     pendingClockOutShift?.let { shift ->
+        val branchPlaying = bookings.filter { it.status == "CHECKED_IN" && it.courtId == shift.courtId }
+        val hasSubmittedReport = myReports.any { it.shiftId == shift.id }
         ClockOutConfirmDialog(
             shift = shift,
-            activePlayingCount = bookings.count { it.status == "CHECKED_IN" },
-            unpaidTotal = bookings.filter { it.status == "CHECKED_IN" }.sumOf { it.remainingAmount },
+            activePlayingCount = branchPlaying.size,
+            unpaidTotal = branchPlaying.sumOf { it.remainingAmount },
+            hasSubmittedReport = hasSubmittedReport,
+            pendingCashTotal = if (shiftSummary?.shiftId == shift.id) shiftSummary?.totalCash ?: 0 else 0,
             onDismiss = { pendingClockOutShift = null },
             onConfirm = { reason ->
                 val id = shift.id
@@ -2637,6 +2645,7 @@ private fun StaffShiftTab(
     val weeklyHours = remember(shifts, currentWeekMonday) {
         val sunday = currentWeekMonday.plusDays(6)
         shifts.sumOf { s ->
+            if (s.status.equals("MISSED", ignoreCase = true)) return@sumOf 0.0
             val d = runCatching { LocalDate.parse(s.shiftDate, dateFormatter) }.getOrNull()
             if (d != null && !d.isBefore(currentWeekMonday) && !d.isAfter(sunday)) {
                 parseShiftHours(s.shiftSlot)
@@ -2705,14 +2714,35 @@ private fun StaffShiftTab(
                             Text("Đã kết thúc ca: ${activeShift.checkOutTime}", fontSize = 13.sp, color = ProColors.Muted)
                         }
                         Spacer(Modifier.height(12.dp))
+                        val hasOtherActive = shifts.any { it.status == "ACTIVE" && it.id != activeShift.id }
+                        val (canClockInHero, clockInHintHero) = remember(activeShift, hasOtherActive) {
+                            resolveClockInState(activeShift, hasOtherActive)
+                        }
+                        if (activeShift.status == "UPCOMING" && !canClockInHero && clockInHintHero.isNotBlank()) {
+                            Surface(
+                                color = ProColors.Surface,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ProColors.Border),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = ProColors.SubInk, modifier = Modifier.size(15.dp))
+                                    Text(clockInHintHero, fontSize = 12.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(
                                 onClick = { onClockIn(activeShift.id) },
-                                enabled = activeShift.status == "UPCOMING",
+                                enabled = canClockInHero,
                                 modifier = Modifier.weight(1f).height(44.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Chấm công vào", fontWeight = FontWeight.SemiBold)
+                                Text("Chấm công vào", fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                             Button(
                                 onClick = { onClockOut(activeShift) },
@@ -2721,7 +2751,7 @@ private fun StaffShiftTab(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary)
                             ) {
-                                Text("Kết thúc ca", fontWeight = FontWeight.Bold)
+                                Text("Kết thúc ca", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     }
@@ -2879,19 +2909,45 @@ private fun StaffShiftTab(
                                 CashTileBox("Tiền mặt két", "${cash.vnd()} đ", ProColors.Primary, Modifier.weight(1f))
                                 CashTileBox("VietQR", "${qr.vnd()} đ", ProColors.Emerald, Modifier.weight(1f))
                             }
+                            val reportEarlyMinutes = remember(handoverShift) {
+                                if (handoverShift.status != "ACTIVE") 0L else computeEarlyClockOutMinutes(handoverShift)
+                            }
+                            val reportRequiresEarlyReason = reportEarlyMinutes > 15L
+                            if (reportRequiresEarlyReason) {
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    color = ProColors.AmberBg,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, ProColors.Amber.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "⚠️ Bạn đang kết thúc ca sớm $reportEarlyMinutes phút. Vui lòng nhập lý do về sớm vào ô ghi chú bên dưới trước khi nộp.",
+                                        fontSize = 12.sp,
+                                        color = ProColors.Amber,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = note,
                                 onValueChange = { note = it },
-                                placeholder = { Text("Ghi chú bàn giao két, bóng, lưới sân...") },
+                                placeholder = {
+                                    Text(
+                                        if (reportRequiresEarlyReason) "Nhập lý do kết thúc ca sớm & ghi chú bàn giao *..."
+                                        else "Ghi chú bàn giao két, bóng, lưới sân..."
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 minLines = 2
                             )
                             Spacer(Modifier.height(12.dp))
                             EsPrimaryButton(
-                                text = if (isSubmittingReport) "Đang nộp báo cáo..." else "Nộp báo cáo két & Kết thúc ca",
-                                enabled = !isSubmittingReport,
+                                text = if (isSubmittingReport) "Đang nộp báo cáo..." else if (handoverShift.status == "ACTIVE") "Nộp báo cáo két & Kết thúc ca" else "Nộp báo cáo bàn giao két",
+                                enabled = !isSubmittingReport && (!reportRequiresEarlyReason || note.trim().length >= 3),
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     onSubmitReport(handoverShift, cash, qr, reportOrderCount, note)
@@ -3003,10 +3059,31 @@ private fun StaffShiftTab(
                             Spacer(Modifier.height(10.dp))
                             HorizontalDivider(color = ProColors.Border)
                             Spacer(Modifier.height(10.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            val hasOtherActiveRow = shifts.any { it.status == "ACTIVE" && it.id != s.id }
+                            val (canClockInRow, clockInHintRow) = remember(s, hasOtherActiveRow) {
+                                resolveClockInState(s, hasOtherActiveRow)
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (s.status == "UPCOMING" && !canClockInRow && clockInHintRow.isNotBlank()) {
+                                    Text(
+                                        clockInHintRow,
+                                        fontSize = 11.5.sp,
+                                        color = ProColors.Muted,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
                                 if (s.status == "UPCOMING" && isToday) {
                                     OutlinedButton(
                                         onClick = { onClockIn(s.id) },
+                                        enabled = canClockInRow,
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                                     ) {
@@ -3404,290 +3481,6 @@ private fun CheckOutBottomSheet(
                 onClick = { onConfirmCheckOut(paymentMethod) }
             )
             Spacer(Modifier.height(20.dp))
-        }
-    }
-}
-
-private fun subFieldsOverlapLocal(fieldA: String, fieldB: String): Boolean {
-    val a = fieldA.trim().lowercase()
-    val b = fieldB.trim().lowercase()
-    if (a.isEmpty() || b.isEmpty()) return true
-    return a == b || a.contains(b) || b.contains(a)
-}
-
-private fun timeRangesOverlapLocal(slotA: String, slotB: String): Boolean {
-    val fmt = DateTimeFormatter.ofPattern("HH:mm")
-    val tA = Regex("(\\d{2}:\\d{2})").findAll(slotA).mapNotNull {
-        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
-    }.toList()
-    val tB = Regex("(\\d{2}:\\d{2})").findAll(slotB).mapNotNull {
-        runCatching { LocalTime.parse(it.groupValues[1], fmt) }.getOrNull()
-    }.toList()
-    if (tA.size < 2 || tB.isEmpty()) return false
-    val aStart = tA.first()
-    val aEnd = tA.last()
-    val bStart = tB.first()
-    val bEnd = if (tB.size >= 2) tB.last() else bStart.plusHours(1)
-    return aStart.isBefore(bEnd) && aEnd.isAfter(bStart)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WalkInBottomSheet(
-    courts: List<Court>,
-    assignedCourt: Court?,
-    initialCourt: Court?,
-    initialField: String?,
-    bookings: List<StaffBookingItem>,
-    onDismiss: () -> Unit,
-    onConfirm: (courtId: String, fieldDetail: String, slot: String, name: String, phone: String, price: Int, deposit: Int, remaining: Int, paymentMethod: String) -> Unit,
-) {
-    var selectedCourt by remember(initialCourt, assignedCourt, courts) {
-        mutableStateOf(initialCourt ?: assignedCourt ?: courts.firstOrNull())
-    }
-    var showBranchSelector by remember(initialCourt, assignedCourt) {
-        mutableStateOf(assignedCourt == null || (initialCourt != null && initialCourt.id != assignedCourt.id))
-    }
-    var selectedField by remember(selectedCourt, initialField) {
-        mutableStateOf(
-            initialField?.takeIf { f -> selectedCourt?.fields?.any { it.label == f } == true }
-                ?: selectedCourt?.fields?.firstOrNull()?.label
-                ?: "Sân 5 người"
-        )
-    }
-
-    val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
-    val now = remember { LocalTime.now() }
-    val dynamicSlots = remember(now) {
-        val list = mutableListOf<String>()
-        val startH = now.hour.coerceIn(6, 21)
-        list.add(String.format("%02d:00 - %02d:30 (Đá ngay)", startH, (startH + 1).coerceAtMost(23)))
-        list.add(String.format("%02d:30 - %02d:00", startH, (startH + 2).coerceAtMost(23)))
-        val nextH = (startH + 1).coerceAtMost(21)
-        list.add(String.format("%02d:00 - %02d:30", nextH, (nextH + 1).coerceAtMost(23)))
-        list.add(String.format("%02d:30 - %02d:00", nextH, (nextH + 2).coerceAtMost(23)))
-        val thirdH = (startH + 2).coerceAtMost(21)
-        list.add(String.format("%02d:00 - %02d:30", thirdH, (thirdH + 1).coerceAtMost(23)))
-        list.distinct()
-    }
-
-    val slotConflicts = remember(dynamicSlots, selectedCourt, selectedField, bookings, todayStr) {
-        val cid = selectedCourt?.id ?: ""
-        dynamicSlots.associateWith { slot ->
-            bookings.firstOrNull { b ->
-                b.courtId == cid &&
-                    b.status.uppercase() in listOf("PAID", "DEPOSIT_PAID", "CHECKED_IN", "PENDING") &&
-                    (Regex("(\\d{2}/\\d{2}/\\d{4})").find(b.dateLabel)?.groupValues?.get(1) == todayStr) &&
-                    subFieldsOverlapLocal(selectedField, b.fieldDetail) &&
-                    timeRangesOverlapLocal(slot, b.timeRange)
-            }
-        }
-    }
-    val availableSlots = remember(dynamicSlots, slotConflicts) {
-        dynamicSlots.filter { slotConflicts[it] == null }
-    }
-    var selectedSlot by remember(dynamicSlots) {
-        mutableStateOf(availableSlots.firstOrNull() ?: "")
-    }
-    LaunchedEffect(availableSlots) {
-        if (selectedSlot !in availableSlots) {
-            selectedSlot = availableSlots.firstOrNull() ?: ""
-        }
-    }
-
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var paymentOption by remember { mutableStateOf("Tiền mặt") }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Color.White) {
-        Column(
-            Modifier
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Cho Khách Thuê Trực Tiếp", fontWeight = FontWeight.Bold, fontSize = 17.5.sp, color = EsColors.Title)
-                AssistChip(
-                    onClick = {
-                        name = "Khách vãng lai"
-                        phone = "0900000000"
-                    },
-                    label = { Text("⚡ Điền nhanh", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
-                    shape = RoundedCornerShape(8.dp)
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-
-            if (!showBranchSelector && selectedCourt != null) {
-                Surface(
-                    color = EsColors.SurfaceTint,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, EsColors.Primary.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Chi nhánh trực ca", fontSize = 11.5.sp, color = EsColors.Body)
-                            Text(selectedCourt!!.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = EsColors.Primary)
-                        }
-                        TextButton(onClick = { showBranchSelector = true }) {
-                            Text("Đổi", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("1. Chọn sân con:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
-            } else {
-                Text("1. Chọn chi nhánh & sân con:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                    items(courts) { c ->
-                        FilterChip(
-                            selected = selectedCourt?.id == c.id,
-                            onClick = {
-                                selectedCourt = c
-                                selectedField = c.fields.firstOrNull()?.label ?: "Sân 5 người"
-                            },
-                            label = { Text(c.name) }
-                        )
-                    }
-                }
-            }
-
-            val fields = selectedCourt?.fields ?: emptyList()
-            if (fields.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                    items(fields) { f ->
-                        FilterChip(
-                            selected = selectedField == f.label,
-                            onClick = { selectedField = f.label },
-                            label = { Text(f.label) }
-                        )
-                    }
-                }
-            }
-
-            Text("2. Khung giờ thuê:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                items(dynamicSlots) { slot ->
-                    val conflict = slotConflicts[slot]
-                    val isBooked = conflict != null
-                    FilterChip(
-                        selected = !isBooked && selectedSlot == slot,
-                        enabled = !isBooked,
-                        onClick = { if (!isBooked) selectedSlot = slot },
-                        label = {
-                            Text(
-                                text = if (isBooked) "$slot · Đã đặt" else slot,
-                                fontSize = 12.sp,
-                                fontWeight = if (!isBooked && selectedSlot == slot) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = ProColors.Primary,
-                            selectedLabelColor = Color.White,
-                            disabledContainerColor = Color(0xFFFEE2E2),
-                            disabledLabelColor = ProColors.Rose,
-                        ),
-                    )
-                }
-            }
-            if (availableSlots.isEmpty()) {
-                Surface(
-                    color = ProColors.RoseBg,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, ProColors.Rose.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "Tất cả khung giờ trên $selectedField đều đã có khách đặt. Vui lòng chọn sân con khác!",
-                        fontSize = 12.sp,
-                        color = ProColors.Rose,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-
-            Text("3. Thông tin khách nhận sân:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
-            Spacer(Modifier.height(4.dp))
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Tên khách hàng") },
-                placeholder = { Text("VD: Anh Tuấn, Đội FC...") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text("Số điện thoại liên hệ") },
-                placeholder = { Text("VD: 0912345678") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
-            )
-            Spacer(Modifier.height(10.dp))
-
-            Text("4. Hình thức thanh toán:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Tiền mặt", "VietQR", "Trả sau").forEach { opt ->
-                    FilterChip(
-                        selected = paymentOption == opt,
-                        onClick = { paymentOption = opt },
-                        label = { Text(opt, maxLines = 1) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-
-            val price = selectedCourt?.pricePerHour ?: 300000
-            val deposit = if (paymentOption == "Trả sau") 0 else price
-            val remaining = if (paymentOption == "Trả sau") price else 0
-            val apiPaymentMethod = when (paymentOption) {
-                "VietQR" -> "VietQR"
-                "Trả sau" -> "PAY_LATER"
-                else -> "CASH_ON_SITE"
-            }
-
-            EsPrimaryButton(
-                text = when {
-                    selectedSlot.isBlank() -> "Hết khung giờ trống trên sân này"
-                    paymentOption == "VietQR" -> "Hiện mã VietQR (${price.vnd()} đ)"
-                    paymentOption == "Trả sau" -> "Giao sân (Thu sau ${price.vnd()} đ)"
-                    else -> "Thu Tiền mặt (${price.vnd()} đ) & Giao sân"
-                },
-                enabled = selectedSlot.isNotBlank() && slotConflicts[selectedSlot] == null,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    if (selectedSlot.isBlank() || slotConflicts[selectedSlot] != null) return@EsPrimaryButton
-                    val c = selectedCourt
-                    onConfirm(
-                        c?.id ?: "court_thanh_phat",
-                        selectedField,
-                        selectedSlot,
-                        name.ifBlank { "Khách vãng lai" },
-                        phone.ifBlank { "0900000000" },
-                        price,
-                        deposit,
-                        remaining,
-                        apiPaymentMethod
-                    )
-                }
-            )
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -4117,6 +3910,7 @@ internal fun ShiftStatusBadge(status: String) {
     val (label, accentColor, bgColor) = when (status.uppercase()) {
         "ACTIVE" -> Triple("Đang trực ca", ProColors.Emerald, ProColors.EmeraldBg)
         "COMPLETED" -> Triple("Đã hoàn thành", ProColors.SubInk, ProColors.Surface)
+        "MISSED" -> Triple("Vắng mặt", ProColors.Rose, ProColors.RoseBg)
         else -> Triple("Sắp diễn ra", ProColors.Amber, ProColors.AmberBg)
     }
     ProStatusDotPill(text = label, dotColor = accentColor, textColor = accentColor, bgColor = bgColor)
@@ -4231,27 +4025,61 @@ private fun CancelBookingDialog(
     )
 }
 
+private fun parseShiftTimeRange(shiftSlot: String): Pair<LocalTime, LocalTime>? {
+    val matches = Regex("(\\d{2}:\\d{2})").findAll(shiftSlot).mapNotNull {
+        runCatching { LocalTime.parse(it.value, DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull()
+    }.toList()
+    return if (matches.size >= 2) matches[0] to matches[matches.size - 1] else null
+}
+
+private fun computeEarlyClockOutMinutes(shift: StaffShiftItem): Long {
+    val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val shiftDate = runCatching { LocalDate.parse(shift.shiftDate, dateFmt) }.getOrNull() ?: return 0L
+    val times = parseShiftTimeRange(shift.shiftSlot) ?: return 0L
+    val now = java.time.LocalDateTime.now()
+    val scheduledEnd = shiftDate.atTime(times.second)
+    return if (now.isBefore(scheduledEnd)) Duration.between(now, scheduledEnd).toMinutes() else 0L
+}
+
+private fun resolveClockInState(shift: StaffShiftItem, hasOtherActiveShift: Boolean): Pair<Boolean, String> {
+    if (!shift.status.equals("UPCOMING", ignoreCase = true)) return false to ""
+    if (hasOtherActiveShift) return false to "Vui lòng kết thúc ca đang trực trước khi chấm công ca mới"
+    val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+    val shiftDate = runCatching { LocalDate.parse(shift.shiftDate, dateFmt) }.getOrNull() ?: return true to ""
+    val times = parseShiftTimeRange(shift.shiftSlot) ?: return true to ""
+    val now = java.time.LocalDateTime.now()
+    val windowStart = shiftDate.atTime(times.first).minusMinutes(30)
+    val windowEnd = shiftDate.atTime(times.second)
+    return when {
+        now.isBefore(windowStart) -> {
+            val today = LocalDate.now()
+            val msg = if (shiftDate == today) {
+                "Mở chấm công lúc ${windowStart.toLocalTime().format(timeFmt)} (trước ca 30 phút)"
+            } else {
+                "Mở chấm công lúc ${windowStart.toLocalTime().format(timeFmt)} ngày ${shift.shiftDate.take(5)}"
+            }
+            false to msg
+        }
+        now.isAfter(windowEnd) -> false to "Ca này đã quá giờ kết thúc (${times.second.format(timeFmt)})"
+        else -> true to ""
+    }
+}
+
 @Composable
 private fun ClockOutConfirmDialog(
     shift: StaffShiftItem,
     activePlayingCount: Int,
     unpaidTotal: Int,
+    hasSubmittedReport: Boolean = true,
+    pendingCashTotal: Int = 0,
     onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit,
 ) {
     val now = remember { LocalTime.now() }
-    val times = remember(shift.shiftSlot) {
-        val matches = Regex("(\\d{2}:\\d{2})").findAll(shift.shiftSlot).mapNotNull {
-            runCatching { LocalTime.parse(it.value, DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull()
-        }.toList()
-        if (matches.size >= 2) matches[0] to matches[matches.size - 1] else null
-    }
-    val isEarly = remember(now, times) {
-        times != null && now.isBefore(times.second.minusMinutes(15))
-    }
-    val earlyMinutes = remember(now, times, isEarly) {
-        if (isEarly && times != null) Duration.between(now, times.second).toMinutes() else 0L
-    }
+    val times = remember(shift.shiftSlot) { parseShiftTimeRange(shift.shiftSlot) }
+    val earlyMinutes = remember(shift) { computeEarlyClockOutMinutes(shift) }
+    val isEarly = earlyMinutes > 15L
 
     var reason by remember { mutableStateOf("") }
     val isValid = !isEarly || reason.trim().length >= 3
@@ -4314,7 +4142,7 @@ private fun ClockOutConfirmDialog(
                     ) {
                         Column(Modifier.padding(10.dp)) {
                             Text(
-                                "⚠️ Lưu ý: Còn $activePlayingCount sân đang đá chưa trả sân (${unpaidTotal.vnd()} đ công nợ).",
+                                "⚠️ Tại ${shift.courtName} còn $activePlayingCount sân đang đá chưa trả sân (${unpaidTotal.vnd()} đ công nợ).",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ProColors.Rose
@@ -4328,7 +4156,25 @@ private fun ClockOutConfirmDialog(
                         }
                     }
                 }
-                if (!isEarly && activePlayingCount == 0) {
+                if (!hasSubmittedReport) {
+                    Surface(
+                        color = ProColors.PrimarySoft,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (pendingCashTotal > 0)
+                                "ℹ️ Bạn chưa nộp báo cáo bàn giao két tiền (hiện có ${pendingCashTotal.vnd()} đ tiền mặt). Hãy nộp báo cáo két ngay sau khi kết thúc ca."
+                            else
+                                "ℹ️ Bạn chưa nộp báo cáo bàn giao két cho ca này. Bạn vẫn có thể nộp báo cáo ngay sau khi kết thúc ca.",
+                            fontSize = 12.sp,
+                            color = ProColors.Primary,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+                if (!isEarly && activePlayingCount == 0 && hasSubmittedReport) {
                     Text(
                         "Xác nhận kết thúc phiên làm việc lúc ${now.format(DateTimeFormatter.ofPattern("HH:mm"))}?",
                         fontSize = 13.sp,
