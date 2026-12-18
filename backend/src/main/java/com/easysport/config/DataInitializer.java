@@ -479,13 +479,17 @@ public class DataInitializer implements CommandLineRunner {
                 item.setSku("RDB-250");
                 item.setBarcode("8850228000105");
                 item.setSupplierName("Đại lý Nước Minh Anh");
-            } else if (n.contains("bóng đá")) {
-                item.setSku("BALL-05");
-                item.setBarcode("8936001100055");
-                item.setSupplierName("Động Lực Sport");
+            } else if (n.contains("cam") || n.contains("twister")) {
+                item.setSku("JCE-350");
+                item.setBarcode("8934588062117");
+                item.setSupplierName("Đại lý Nước Minh Anh");
             } else if (n.contains("tất")) {
                 item.setSku("SCK-01");
                 item.setBarcode("8936001100099");
+                item.setSupplierName("Động Lực Sport");
+            } else if (n.contains("bóng đá")) {
+                item.setSku("BALL-05");
+                item.setBarcode("8936001100055");
                 item.setSupplierName("Động Lực Sport");
             } else {
                 item.setSku("SKU-" + item.getId().substring(0, Math.min(6, item.getId().length())).toUpperCase());
