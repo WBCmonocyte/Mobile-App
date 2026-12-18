@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
@@ -67,7 +68,7 @@ import com.example.easysport.ui.staff.EmptyStateCard
 import java.text.NumberFormat
 import java.util.Locale
 
-private fun Long.vndLong(): String {
+internal fun Long.vndLong(): String {
     return NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).format(this)
 }
 
@@ -84,6 +85,7 @@ internal fun OwnerInventoryTab(
     onWastageItem: (InventoryItemModel) -> Unit,
     onTransferItem: (InventoryItemModel) -> Unit,
     onDeleteItem: (InventoryItemModel) -> Unit,
+    onSyncCatalog: (targetCourtId: String) -> Unit = {},
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf("ALL") } // ALL | DRINK | EQUIPMENT | ACCESSORY | LOW
@@ -117,52 +119,156 @@ internal fun OwnerInventoryTab(
         when (txTypeFilter) {
             "ALL" -> transactions
             "TRANSFER" -> transactions.filter { it.type == "TRANSFER_OUT" || it.type == "TRANSFER_IN" }
-            "WASTAGE" -> transactions.filter { it.type == "DAMAGE" || it.type == "EXPIRED" || it.type == "INTERNAL_USE" }
+            "WASTAGE" -> transactions.filter { it.type == "WASTAGE" || it.type == "DAMAGE" || it.type == "EXPIRED" || it.type == "INTERNAL_USE" }
+            "ADJUST" -> transactions.filter { it.type == "ADJUST" || it.type == "AUDIT" }
             else -> transactions.filter { it.type == txTypeFilter }
         }
     }
+
+    val branchOptions = remember(branches) {
+        branches.map { Triple(it.courtId, it.courtName, it.address.ifBlank { "${it.fieldCount} sân con" }) }
+    }
+    val selectedBranchObj = remember(branches, selectedBranchId) {
+        branches.firstOrNull { it.courtId == selectedBranchId }
+    }
+    val totalRetailValue = remember(items) {
+        items.sumOf { it.stockQuantity.toLong() * it.sellPrice.toLong() }
+    }
+    val outOfStockCount = remember(items) { items.count { it.stockQuantity <= 0 } }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(
-                        selected = selectedBranchId == null,
-                        onClick = { onSelectBranch(null) },
-                        label = { Text("Tất cả chi nhánh", fontSize = 12.5.sp) }
-                    )
-                }
-                items(branches) { b ->
-                    FilterChip(
-                        selected = selectedBranchId == b.courtId,
-                        onClick = { onSelectBranch(b.courtId) },
-                        label = { Text(b.courtName, fontSize = 12.5.sp) }
-                    )
-                }
+        if (branchOptions.isNotEmpty()) {
+            item {
+                OwnerBranchOptionSelectorBar(
+                    options = branchOptions,
+                    selectedId = selectedBranchId,
+                    allowAll = true,
+                    allLabel = "Tất cả chi nhánh",
+                    subtitleWhenAll = "Đang xem tổng kho toàn hệ thống · Chạm để lọc sân",
+                    actionLabel = "Đổi kho",
+                    onSelect = onSelectBranch,
+                )
             }
         }
 
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ProKpiCard(
-                    icon = Icons.Rounded.Inventory2,
-                    iconTint = ProColors.Primary,
-                    iconBg = ProColors.PrimarySoft,
-                    value = "${inventoryData?.totalItems ?: 0} / ${inventoryData?.totalUnits ?: 0}",
-                    label = "Mặt hàng / Tồn",
-                    modifier = Modifier.weight(1f)
-                )
-                ProKpiCard(
-                    icon = Icons.Rounded.Payments,
-                    iconTint = ProColors.Emerald,
-                    iconBg = ProColors.EmeraldBg,
-                    value = "${(inventoryData?.totalStockValue ?: 0L).vndLong()} đ",
-                    label = "Giá trị tồn (vốn)",
-                    modifier = Modifier.weight(1f)
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF1D4ED8))
+                        )
+                    )
+                    .padding(16.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (selectedBranchObj != null) "Kho chi nhánh đang chọn" else "Tổng quan kho toàn hệ thống",
+                                fontSize = 11.5.sp,
+                                color = Color.White.copy(alpha = 0.78f),
+                            )
+                            Text(
+                                selectedBranchObj?.courtName ?: "Tất cả ${branches.size} chi nhánh",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ProStatusDotPill(
+                            text = when {
+                                outOfStockCount > 0 -> "$outOfStockCount hết hàng"
+                                lowStockItems.isNotEmpty() -> "${lowStockItems.size} sắp hết"
+                                else -> "Tồn ổn định"
+                            },
+                            dotColor = when {
+                                outOfStockCount > 0 -> Color(0xFFFCA5A5)
+                                lowStockItems.isNotEmpty() -> Color(0xFFFCD34D)
+                                else -> Color(0xFF34D399)
+                            },
+                            textColor = Color.White,
+                            bgColor = when {
+                                outOfStockCount > 0 -> Color(0xFFEF4444).copy(alpha = 0.35f)
+                                lowStockItems.isNotEmpty() -> Color(0xFFF59E0B).copy(alpha = 0.32f)
+                                else -> Color.White.copy(alpha = 0.16f)
+                            },
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.13f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text("Mã / Tổng tồn", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.75f))
+                            Text(
+                                "${inventoryData?.totalItems ?: items.size} mã · ${inventoryData?.totalUnits ?: 0}",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Giá trị vốn", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.75f))
+                            Text(
+                                "${(inventoryData?.totalStockValue ?: 0L).vndLong()}đ",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF93C5FD),
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Bán dự kiến", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.75f))
+                            Text(
+                                "${totalRetailValue.vndLong()}đ",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF6EE7B7),
+                            )
+                        }
+                    }
+
+                    if (selectedBranchId != null) {
+                        Surface(
+                            onClick = { onSyncCatalog(selectedBranchId) },
+                            shape = RoundedCornerShape(11.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(Icons.Rounded.Sync, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    "Đồng bộ danh mục hàng chuẩn sang chi nhánh này",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -327,10 +433,43 @@ internal fun OwnerInventoryTab(
 
                 if (filteredItems.isEmpty()) {
                     item {
-                        EmptyStateCard(
-                            title = "Chưa có mặt hàng phù hợp",
-                            subtitle = "Thử đổi từ khóa tìm kiếm hoặc bấm '+ Thêm' để nhập mặt hàng mới."
-                        )
+                        ProCard {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = if (items.isEmpty() && selectedBranchObj != null)
+                                        "Kho ${selectedBranchObj.courtName} đang trống"
+                                    else "Chưa có mặt hàng phù hợp",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = ProColors.Ink,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = if (items.isEmpty() && selectedBranchObj != null)
+                                        "Nhân viên trực chi nhánh này sẽ chưa thấy hàng trên POS. Bấm đồng bộ để sao chép ngay danh mục chuẩn."
+                                    else "Thử đổi từ khóa tìm kiếm hoặc bấm '+ Thêm món' để nhập mặt hàng mới.",
+                                    fontSize = 12.5.sp,
+                                    color = ProColors.Muted,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (items.isEmpty() && selectedBranchId != null) {
+                                    Spacer(Modifier.height(4.dp))
+                                    Button(
+                                        onClick = { onSyncCatalog(selectedBranchId) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary),
+                                    ) {
+                                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Đồng bộ danh mục chuẩn ngay", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else {
                     items(filteredItems, key = { it.id }) { item ->
@@ -355,8 +494,14 @@ internal fun OwnerInventoryTab(
                             else -> "Đồ uống"
                         }
                         val unitProfit = item.sellPrice - item.importPrice
+                        val marginPct = if (item.sellPrice > 0 && item.importPrice > 0) {
+                            ((unitProfit * 100) / item.sellPrice).coerceIn(-99, 99)
+                        } else null
+                        val stockProgress = if (item.minAlertThreshold > 0) {
+                            (item.stockQuantity.toFloat() / (item.minAlertThreshold * 3f)).coerceIn(0f, 1f)
+                        } else if (item.stockQuantity > 0) 1f else 0f
 
-                        ProCard {
+                        ProCard(accentBorderColor = if (item.stockQuantity <= 0) ProColors.Rose.copy(alpha = 0.45f) else if (item.lowStock) ProColors.Amber.copy(alpha = 0.45f) else null) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -432,14 +577,25 @@ internal fun OwnerInventoryTab(
                                     Text("Nhập: ${item.importPrice.vnd()} đ", fontSize = 12.sp, color = ProColors.SubInk)
                                     Text("Bán: ${item.sellPrice.vnd()} đ", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ProColors.Primary)
                                     if (item.category == "DRINK" || item.category == "ACCESSORY") {
+                                        val marginSuffix = marginPct?.let { " ($it%)" } ?: ""
                                         Text(
-                                            "Lãi: ${if (unitProfit >= 0) "+" else ""}${unitProfit.vnd()} đ",
+                                            "Lãi: ${if (unitProfit >= 0) "+" else ""}${unitProfit.vnd()}đ$marginSuffix",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (unitProfit >= 0) ProColors.Emerald else ProColors.Rose
                                         )
                                     }
                                 }
+
+                                LinearProgressIndicator(
+                                    progress = { stockProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = stockColor,
+                                    trackColor = ProColors.Surface,
+                                )
 
                                 Row(
                                     Modifier.fillMaxWidth(),
@@ -547,9 +703,11 @@ internal fun OwnerInventoryTab(
                             "SALE" -> Triple("Bán POS", ProColors.Primary, ProColors.PrimarySoft)
                             "TRANSFER_OUT" -> Triple("Chuyển đi", ProColors.Amber, ProColors.AmberBg)
                             "TRANSFER_IN" -> Triple("Nhận chuyển", ProColors.Sky, ProColors.SkyBg)
+                            "WASTAGE" -> Triple("Hao hụt (NV)", ProColors.Rose, ProColors.RoseBg)
                             "DAMAGE" -> Triple("Hàng hỏng", ProColors.Rose, ProColors.RoseBg)
                             "EXPIRED" -> Triple("Hết hạn", ProColors.Rose, ProColors.RoseBg)
                             "INTERNAL_USE" -> Triple("Dùng nội bộ", ProColors.Amber, ProColors.AmberBg)
+                            "AUDIT" -> Triple("Kiểm kê (NV)", ProColors.Sky, ProColors.SkyBg)
                             else -> Triple("Kiểm kê", ProColors.Amber, ProColors.AmberBg)
                         }
                         val deltaStr = if (tx.quantityDelta > 0) "+${tx.quantityDelta}" else "${tx.quantityDelta}"
@@ -882,15 +1040,16 @@ internal fun TransferInventoryDialog(
                     Text("Chưa có chi nhánh khác để điều chuyển.", color = ProColors.Rose, fontSize = 13.sp)
                 } else {
                     Text("Chuyển đến chi nhánh:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ProColors.SubInk)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(targetBranches) { b ->
-                            FilterChip(
-                                selected = targetCourtId == b.courtId,
-                                onClick = { targetCourtId = b.courtId },
-                                label = { Text(b.courtName, fontSize = 12.sp) }
-                            )
-                        }
+                    val targetOpts = remember(targetBranches) {
+                        targetBranches.map { Triple(it.courtId, it.courtName, it.address.ifBlank { "${it.fieldCount} sân con" }) }
                     }
+                    OwnerBranchOptionSelectorBar(
+                        options = targetOpts,
+                        selectedId = targetCourtId,
+                        allowAll = false,
+                        actionLabel = "Chọn sân",
+                        onSelect = { id -> if (id != null) targetCourtId = id },
+                    )
                     OutlinedTextField(
                         value = qtyText,
                         onValueChange = { qtyText = it.filter(Char::isDigit) },
@@ -1162,20 +1321,16 @@ internal fun InventoryItemFormDialog(
                         )
                         if (existing == null && branches.isNotEmpty()) {
                             Text("Chi nhánh lưu kho", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ProColors.SubInk)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(branches) { b ->
-                                    val sel = selectedCourtId == b.courtId
-                                    FilterChip(
-                                        selected = sel,
-                                        onClick = { selectedCourtId = b.courtId },
-                                        label = { Text(b.courtName, fontSize = 11.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = ProColors.Primary,
-                                            selectedLabelColor = Color.White,
-                                        ),
-                                    )
-                                }
+                            val formBranchOpts = remember(branches) {
+                                branches.map { Triple(it.courtId, it.courtName, it.address.ifBlank { "${it.fieldCount} sân con" }) }
                             }
+                            OwnerBranchOptionSelectorBar(
+                                options = formBranchOpts,
+                                selectedId = selectedCourtId,
+                                allowAll = false,
+                                actionLabel = "Chọn sân",
+                                onSelect = { id -> if (id != null) selectedCourtId = id },
+                            )
                         }
                         OutlinedTextField(
                             value = name,

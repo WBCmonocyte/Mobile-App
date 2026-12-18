@@ -205,6 +205,7 @@ fun OwnerDashboardScreen(
     var adjustTarget by remember { mutableStateOf<InventoryItemModel?>(null) }
     var wastageTarget by remember { mutableStateOf<InventoryItemModel?>(null) }
     var transferTarget by remember { mutableStateOf<InventoryItemModel?>(null) }
+    var pendingSyncCatalogCourtId by remember { mutableStateOf<String?>(null) }
     var showInventoryForm by remember { mutableStateOf(false) }
     var editingInventoryItem by remember { mutableStateOf<InventoryItemModel?>(null) }
     var pendingDeleteInventoryItem by remember { mutableStateOf<InventoryItemModel?>(null) }
@@ -436,7 +437,8 @@ fun OwnerDashboardScreen(
                     onAdjustItem = { adjustTarget = it },
                     onWastageItem = { wastageTarget = it },
                     onTransferItem = { transferTarget = it },
-                    onDeleteItem = { pendingDeleteInventoryItem = it }
+                    onDeleteItem = { pendingDeleteInventoryItem = it },
+                    onSyncCatalog = { courtId -> pendingSyncCatalogCourtId = courtId },
                 )
                 OwnerScreen.SHIFTS -> OwnerShiftsTab(
                     schedule = schedule,
@@ -1226,6 +1228,40 @@ fun OwnerDashboardScreen(
                         }
                         .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
                 }
+            }
+        )
+    }
+
+    pendingSyncCatalogCourtId?.let { targetId ->
+        val targetName = overview?.branchRevenues?.firstOrNull { it.courtId == targetId }?.courtName
+            ?: courts.firstOrNull { it.id == targetId }?.name
+            ?: "chi nhánh này"
+        AlertDialog(
+            onDismissRequest = { pendingSyncCatalogCourtId = null },
+            containerColor = Color.White,
+            title = { Text("Đồng bộ danh mục kho?", fontWeight = FontWeight.Bold, color = EsColors.Title) },
+            text = {
+                Text(
+                    "Sao chép toàn bộ mặt hàng chưa có từ kho chuẩn sang \"$targetName\" (kèm ảnh sản phẩm, giá bán & tồn khởi tạo 20 sp/món)?",
+                    color = EsColors.Body
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cId = targetId
+                    pendingSyncCatalogCourtId = null
+                    scope.launch {
+                        StaffOwnerApiClient.syncBranchInventoryCatalog(cId, defaultStock = 20)
+                            .onSuccess { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                refreshAll(targetInvBranch = cId)
+                            }
+                            .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Đồng bộ ngay", color = EsColors.Primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSyncCatalogCourtId = null }) { Text("Hủy", color = EsColors.Body) }
             }
         )
     }

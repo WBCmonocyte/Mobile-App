@@ -37,6 +37,193 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 @Composable
+internal fun OwnerBranchOptionSelectorBar(
+    options: List<Triple<String, String, String>>,
+    selectedId: String?,
+    allowAll: Boolean = true,
+    allLabel: String = "Tất cả chi nhánh",
+    subtitleWhenAll: String = "Chạm để tìm & lọc theo chi nhánh",
+    actionLabel: String = "Đổi sân",
+    onSelect: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    val selected = remember(options, selectedId) {
+        options.firstOrNull { it.first == selectedId }
+    }
+
+    Surface(
+        onClick = { showPicker = true },
+        color = Color.White,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, ProColors.Border),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ProColors.PrimarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Storefront, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(19.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = selected?.second ?: if (allowAll) "$allLabel (${options.size})" else "Chọn chi nhánh",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ProColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = selected?.third?.ifBlank { "Đang chọn chi nhánh này" } ?: subtitleWhenAll,
+                    fontSize = 11.5.sp,
+                    color = ProColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(color = ProColors.PrimarySoft, shape = RoundedCornerShape(999.dp)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(actionLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ProColors.Primary)
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+
+    if (showPicker) {
+        SearchableOptionBranchPickerSheet(
+            options = options,
+            selectedId = selectedId,
+            allowAll = allowAll,
+            allLabel = allLabel,
+            onSelect = { id ->
+                showPicker = false
+                onSelect(id)
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchableOptionBranchPickerSheet(
+    options: List<Triple<String, String, String>>,
+    selectedId: String?,
+    allowAll: Boolean,
+    allLabel: String,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(options, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) options else options.filter {
+            it.second.lowercase().contains(q) || it.third.lowercase().contains(q)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.75f)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Chọn chi nhánh / cụm sân", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = ProColors.Ink)
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Tìm tên sân hoặc khu vực...", fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = ProColors.Muted) },
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xóa", tint = ProColors.Muted)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 20.dp),
+            ) {
+                if (allowAll && query.isBlank()) {
+                    item {
+                        val active = selectedId == null
+                        Surface(
+                            onClick = { onSelect(null) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) ProColors.PrimarySoft else ProColors.Surface,
+                            border = BorderStroke(1.dp, if (active) ProColors.Primary else ProColors.Border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("$allLabel (${options.size})", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (active) ProColors.Primary else ProColors.Ink)
+                                if (active) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                items(filtered, key = { it.first }) { (id, name, subtitle) ->
+                    val active = selectedId == id
+                    Surface(
+                        onClick = { onSelect(id) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) ProColors.PrimarySoft else Color.White,
+                        border = BorderStroke(1.dp, if (active) ProColors.Primary else ProColors.Border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (active) ProColors.Primary else ProColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (subtitle.isNotBlank()) {
+                                    Text(subtitle, fontSize = 11.5.sp, color = ProColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (active) Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun OwnerBranchSelectorBar(
     courts: List<Court>,
     selectedBranchId: String?,
