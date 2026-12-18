@@ -664,7 +664,7 @@ fun StaffDashboardScreen(
     }
 
     if (showWalkInSheet) {
-        WalkInBottomSheet(
+        ProWalkInBottomSheet(
             courts = courts,
             assignedCourt = assignedCourt,
             initialCourt = walkInPreselectedCourt,
@@ -1858,6 +1858,49 @@ private fun StaffBookingsTab(
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(3.dp))
                 Text("Thuê sân", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        // Compact 4-pill Live Booking Summary (tappable quick filters)
+        val waitCnt = remember(bookings) { bookings.count { it.status in listOf("PAID", "DEPOSIT_PAID", "PENDING") } }
+        val actCnt = remember(bookings) { bookings.count { it.status == "CHECKED_IN" } }
+        val doneCnt = remember(bookings) { bookings.count { it.status == "COMPLETED" } }
+        val cancCnt = remember(bookings) { bookings.count { it.status == "CANCELLED" } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                Triple("WAITING", "Chờ nhận", waitCnt to ProColors.Amber),
+                Triple("ACTIVE", "Đang đá", actCnt to ProColors.Emerald),
+                Triple("DONE", "Hoàn tất", doneCnt to ProColors.Primary),
+                Triple("CANCELLED", "Đã hủy", cancCnt to ProColors.Rose),
+            ).forEach { (key, label, pair) ->
+                val (cnt, color) = pair
+                val active = filter == key
+                Surface(
+                    onClick = { filter = if (active) "ALL" else key },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) color else Color.White,
+                    border = BorderStroke(1.dp, if (active) color else ProColors.Border),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "$cnt",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (active) Color.White else color,
+                        )
+                        Text(
+                            label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (active) Color.White.copy(alpha = 0.9f) else ProColors.SubInk,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(10.dp))
