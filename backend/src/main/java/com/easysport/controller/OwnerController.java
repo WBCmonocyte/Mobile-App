@@ -763,6 +763,30 @@ public class OwnerController {
         return ResponseEntity.ok(ApiResponse.success(String.valueOf(result.get("message")), result));
     }
 
+    @PostMapping("/shifts/copy-prev-week")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> copyPreviousWeekShifts(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        User owner = requireOwner(authHeader);
+        String weekStartParam = body != null && body.get("weekStart") != null
+                ? String.valueOf(body.get("weekStart"))
+                : null;
+        String courtId = body != null && body.get("courtId") != null
+                ? String.valueOf(body.get("courtId")).trim()
+                : null;
+        if (courtId != null && !courtId.isBlank() && !"ALL".equalsIgnoreCase(courtId)) {
+            Court c = courtRepository.findById(courtId).orElse(null);
+            if (c != null && c.getOwnerId() != null && !Objects.equals(c.getOwnerId(), owner.getId())) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "Bạn không có quyền sao chép ca cho cụm sân khác.");
+            }
+        }
+        LocalDate baseDate = resolveWeekStartDate(weekStartParam);
+        Map<String, Object> result = shiftPlanningService.copyPreviousWeek(baseDate, courtId);
+        return ResponseEntity.ok(ApiResponse.success(String.valueOf(result.get("message")), result));
+    }
+
     private LocalDate resolveWeekStartDate(String weekStartParam) {
         if (weekStartParam == null || weekStartParam.isBlank()) {
             return LocalDate.now(clock);

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
@@ -183,6 +184,7 @@ fun OwnerDashboardScreen(
     var assignInitialDate by remember { mutableStateOf<String?>(null) }
     var assignInitialSlot by remember { mutableStateOf<String?>(null) }
     var showAutoAssignConfirm by remember { mutableStateOf(false) }
+    var showCopyPrevWeekConfirm by remember { mutableStateOf(false) }
     var pendingConfirmReport by remember { mutableStateOf<ShiftReportItem?>(null) }
     var pendingRejectReport by remember { mutableStateOf<ShiftReportItem?>(null) }
     var pendingDeleteShift by remember { mutableStateOf<StaffShiftItem?>(null) }
@@ -449,6 +451,7 @@ fun OwnerDashboardScreen(
                     onNextWeek = { shiftWeekBy(7) },
                     onJumpToDate = { picked -> jumpToWeekOf(picked) },
                     onAutoAssign = { showAutoAssignConfirm = true },
+                    onCopyPrevWeek = { showCopyPrevWeekConfirm = true },
                     onOpenAssign = {
                         assignInitialDate = null
                         assignInitialSlot = null
@@ -1112,8 +1115,42 @@ fun OwnerDashboardScreen(
         )
     }
 
+    if (showCopyPrevWeekConfirm) {
+        val targetWeek = schedule?.weekStart ?: weekStart ?: LocalDate.now()
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        val branchLabel = courts.firstOrNull { it.id == selectedBranchId }?.name ?: "tất cả chi nhánh"
+        AlertDialog(
+            onDismissRequest = { showCopyPrevWeekConfirm = false },
+            containerColor = Color.White,
+            title = { Text("Sao chép lịch tuần trước?", fontWeight = FontWeight.Bold, color = EsColors.Title) },
+            text = {
+                Text(
+                    "Hệ thống sẽ sao chép toàn bộ ca trực hợp lệ từ tuần trước sang tuần $targetWeek ($branchLabel). Các ca trùng, vượt giờ hoặc đã qua sẽ tự động bỏ qua.",
+                    color = EsColors.Body
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCopyPrevWeekConfirm = false
+                    scope.launch {
+                        StaffOwnerApiClient.copyPreviousWeekShifts(targetWeek, selectedBranchId)
+                            .onSuccess { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                refreshAll(targetWeek)
+                            }
+                            .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Sao chép ngay", color = EsColors.Primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCopyPrevWeekConfirm = false }) { Text("Hủy", color = EsColors.Body) }
+            }
+        )
+    }
+
     if (showAssignSheet) {
-        AssignShiftBottomSheet(
+        ProAssignShiftBottomSheet(
             staffList = staffList,
             courts = courts,
             schedule = schedule,
@@ -1121,15 +1158,31 @@ fun OwnerDashboardScreen(
             initialSlot = assignInitialSlot,
             initialCourtId = selectedBranchId,
             onDismiss = { showAssignSheet = false },
-            onConfirm = { staffId, date, slot, duty, notes, courtId, courtName ->
+            onConfirmBatch = { staffId, dates, slot, duty, notes, courtId, courtName ->
                 scope.launch {
-                    StaffOwnerApiClient.assignOwnerShift(staffId, date, slot, duty, notes, courtId, courtName)
-                        .onSuccess {
-                            showAssignSheet = false
-                            Toast.makeText(context, "Đã phân ca thành công", Toast.LENGTH_SHORT).show()
-                            refreshAll()
+                    var okCount = 0
+                    var failCount = 0
+                    var firstErr: String? = null
+                    dates.forEach { dateStr ->
+                        StaffOwnerApiClient.assignOwnerShift(staffId, dateStr, slot, duty, notes, courtId, courtName)
+                            .onSuccess { okCount++ }
+                            .onFailure { err ->
+                                failCount++
+                                if (firstErr == null) firstErr = err.message
+                            }
+                    }
+                    if (okCount > 0) {
+                        showAssignSheet = false
+                        val summary = if (failCount == 0) {
+                            if (okCount == 1) "Đã phân ca thành công" else "Đã phân thành công $okCount ngày trực"
+                        } else {
+                            "Đã xếp $okCount ngày, bỏ qua $failCount ngày (${firstErr ?: "vi phạm quy định"})"
                         }
-                        .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                        Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                        refreshAll()
+                    } else {
+                        Toast.makeText(context, firstErr ?: "Không thể phân ca", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         )
@@ -1835,6 +1888,7 @@ private fun OwnerShiftsTab(
     onNextWeek: () -> Unit,
     onJumpToDate: (LocalDate) -> Unit,
     onAutoAssign: () -> Unit,
+    onCopyPrevWeek: () -> Unit,
     onOpenAssign: () -> Unit,
     onSlotClick: (date: String, slotLabel: String) -> Unit,
     onDeleteShift: (StaffShiftItem) -> Unit,
@@ -1875,22 +1929,12 @@ private fun OwnerShiftsTab(
     ) {
         if (courts.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedBranchId == null,
-                            onClick = { onSelectBranch(null) },
-                            label = { Text("Tất cả chi nhánh") }
-                        )
-                    }
-                    items(courts) { c ->
-                        FilterChip(
-                            selected = selectedBranchId == c.id,
-                            onClick = { onSelectBranch(c.id) },
-                            label = { Text(c.name) }
-                        )
-                    }
-                }
+                OwnerBranchSelectorBar(
+                    courts = courts,
+                    selectedBranchId = selectedBranchId,
+                    allowAll = true,
+                    onSelectBranch = onSelectBranch,
+                )
             }
         }
         // a. Thanh chọn lịch kiểu Tạo giải đấu & độ phủ ca
@@ -1993,6 +2037,23 @@ private fun OwnerShiftsTab(
                             Text("Phân ca tay", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
+                    Surface(
+                        onClick = onCopyPrevWeek,
+                        shape = RoundedCornerShape(11.dp),
+                        color = ProColors.Surface,
+                        border = BorderStroke(1.dp, ProColors.Border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sao chép lịch từ tuần trước", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.Ink)
+                        }
+                    }
                 }
             }
         }
@@ -2063,9 +2124,9 @@ private fun OwnerShiftsTab(
             }
         }
 
-        // d. Chế độ Theo ngày (chọn lịch chuẩn Material 3 giống Tạo giải đấu) / Cả tuần
+        // d. Chế độ Theo ngày / Bảng tuần (ma trận 7x3) / Chi tiết 7 ngày
         item {
-            var viewMode by remember { mutableStateOf("DAY") } // "DAY", "WEEK"
+            var viewMode by remember { mutableStateOf("DAY") } // "DAY", "MATRIX", "WEEK"
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier
@@ -2075,7 +2136,7 @@ private fun OwnerShiftsTab(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("DAY" to "Theo ngày", "WEEK" to "Cả tuần").forEach { (key, label) ->
+                    listOf("DAY" to "Theo ngày", "MATRIX" to "Bảng tuần", "WEEK" to "Chi tiết").forEach { (key, label) ->
                         val active = viewMode == key
                         Box(
                             modifier = Modifier
@@ -2096,6 +2157,12 @@ private fun OwnerShiftsTab(
                     }
                 }
                 when (viewMode) {
+                    "MATRIX" -> {
+                        OwnerWeekMatrixCard(
+                            schedule = schedule,
+                            onCellClick = onSlotClick,
+                        )
+                    }
                     "DAY" -> if (schedule.days.isNotEmpty()) {
                         val parsedSel = remember(selectedDate) {
                             runCatching { LocalDate.parse(selectedDate, dateFmt) }.getOrElse { today }

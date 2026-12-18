@@ -596,6 +596,23 @@ object StaffOwnerApiClient {
         }
     }
 
+    suspend fun copyPreviousWeekShifts(
+        weekStart: String,
+        courtId: String? = null,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("weekStart", weekStart)
+                if (!courtId.isNullOrBlank() && courtId != "ALL") put("courtId", courtId)
+            }
+            val (code, body) = send("POST", "${baseUrl()}/api/owner/shifts/copy-prev-week", payload.toString())
+            val data = extractDataObject(code, body, "Sao chép lịch tuần trước thất bại")
+            val json = JSONObject(body)
+            json.optString("message").takeIf { it.isNotBlank() && it != "null" }
+                ?: data.optString("message", "Đã sao chép lịch tuần trước")
+        }
+    }
+
     suspend fun assignOwnerShift(
         staffId: String,
         shiftDate: String,

@@ -576,6 +576,100 @@ public class ShiftPlanningService {
         return result;
     }
 
+    public Map<String, Object> copyPreviousWeek(LocalDate requestedWeekStart, String courtIdFilter) {
+        LocalDate targetWeekStart = weekStartOf(requestedWeekStart);
+        LocalDate prevWeekStart = targetWeekStart.minusDays(7);
+        LocalDate today = LocalDate.now(clock);
+        boolean explicitBranch = courtIdFilter != null && !courtIdFilter.isBlank() && !"ALL".equalsIgnoreCase(courtIdFilter);
+
+        List<String> prevDates = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            prevDates.add(prevWeekStart.plusDays(i).format(DATE_FORMAT));
+        }
+        List<StaffShift> prevShifts = staffShiftRepository.findByShiftDateIn(prevDates).stream()
+                .filter(s -> !explicitBranch || courtIdFilter.equals(s.getCourtId()))
+                .toList();
+
+        if (prevShifts.isEmpty()) {
+            Map<String, Object> emptyRes = new LinkedHashMap<>();
+            emptyRes.put("created", 0);
+            emptyRes.put("skipped", 0);
+            emptyRes.put("message", "Tuần trước chưa có ca nào để sao chép.");
+            return emptyRes;
+        }
+
+        List<String> targetQueryDates = new ArrayList<>();
+        for (int i = -1; i <= 7; i++) {
+            targetQueryDates.add(targetWeekStart.plusDays(i).format(DATE_FORMAT));
+        }
+        List<StaffShift> existingTarget = staffShiftRepository.findByShiftDateIn(targetQueryDates);
+        Map<String, List<StaffShift>> shiftsByStaff = new HashMap<>();
+        for (StaffShift s : existingTarget) {
+            shiftsByStaff.computeIfAbsent(s.getStaffId(), k -> new ArrayList<>()).add(s);
+        }
+
+        int created = 0;
+        int skipped = 0;
+        List<StaffShift> toSave = new ArrayList<>();
+
+        for (StaffShift prev : prevShifts) {
+            LocalDate prevDate = parseDateOrNull(prev.getShiftDate());
+            if (prevDate == null) {
+                skipped++;
+                continue;
+            }
+            LocalDate newDate = prevDate.plusDays(7);
+            if (newDate.isBefore(today)) {
+                skipped++;
+                continue;
+            }
+            LocalTime[] slotTimes = timesOf(prev.getShiftSlot());
+            if (enforceTimeWindow && newDate.equals(today) && slotTimes != null && !LocalTime.now(clock).isBefore(slotTimes[1])) {
+                skipped++;
+                continue;
+            }
+            List<StaffShift> staffShifts = shiftsByStaff.computeIfAbsent(prev.getStaffId(), k -> new ArrayList<>());
+            List<String> errs = validateAgainstShifts(newDate, prev.getShiftSlot(), null, today, staffShifts);
+            if (!errs.isEmpty()) {
+                skipped++;
+                continue;
+            }
+
+            StaffShift cloned = new StaffShift(
+                    "sh_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8),
+                    prev.getStaffId(),
+                    prev.getStaffName(),
+                    prev.getStaffPhone(),
+                    prev.getCourtId(),
+                    prev.getCourtName(),
+                    newDate.format(DATE_FORMAT),
+                    prev.getShiftSlot(),
+                    prev.getDuty(),
+                    "UPCOMING",
+                    null,
+                    null,
+                    "Sao chép từ tuần trước"
+            );
+            toSave.add(cloned);
+            staffShifts.add(cloned);
+            created++;
+        }
+
+        if (!toSave.isEmpty()) {
+            staffShiftRepository.saveAll(toSave);
+        }
+
+        String msg = created > 0
+                ? String.format("Đã sao chép %d ca từ tuần trước%s.", created, skipped > 0 ? " (bỏ qua " + skipped + " ca trùng/đã qua)" : "")
+                : "Không có ca mới nào được sao chép (các ca đã tồn tại hoặc đã qua ngày).";
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("created", created);
+        result.put("skipped", skipped);
+        result.put("message", msg);
+        return result;
+    }
+
     public boolean isEnforceTimeWindow() {
         return enforceTimeWindow;
     }
