@@ -3482,36 +3482,24 @@ private fun OwnerManageTab(
                 }
 
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = selectedBranchId == null,
-                                onClick = { selectedBranchId = null },
-                                label = {
-                                    Text(
-                                        "Tất cả (${sortedBranches.size})",
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (selectedBranchId == null) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                }
-                            )
-                        }
-                        items(sortedBranches, key = { "chip_${it.courtId}" }) { br ->
-                            val isSel = selectedBranchId == br.courtId
-                            FilterChip(
-                                selected = isSel,
-                                onClick = { selectedBranchId = if (isSel) null else br.courtId },
-                                label = {
-                                    Text(
-                                        "${br.courtName} (${br.fields.size.coerceAtLeast(br.fieldCount)})",
-                                        fontSize = 12.5.sp,
-                                        maxLines = 1,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                }
+                    val branchFilterOpts = remember(sortedBranches) {
+                        sortedBranches.map { br ->
+                            Triple(
+                                br.courtId,
+                                "${br.courtName} (${br.fields.size.coerceAtLeast(br.fieldCount)} sân)",
+                                br.address.ifBlank { br.sportType },
                             )
                         }
                     }
+                    OwnerBranchOptionSelectorBar(
+                        options = branchFilterOpts,
+                        selectedId = selectedBranchId,
+                        allowAll = true,
+                        allLabel = "Tất cả chi nhánh",
+                        subtitleWhenAll = "Chạm để tìm nhanh và zoom tới chi nhánh trên bản đồ",
+                        actionLabel = "Tìm sân",
+                        onSelect = { selectedBranchId = it },
+                    )
                 }
             }
 

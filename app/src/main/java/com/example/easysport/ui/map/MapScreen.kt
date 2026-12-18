@@ -818,7 +818,7 @@ internal fun resolveMarkerSportKind(sportType: String?): MarkerSportKind {
  * - Biểu tượng trắng theo môn thể thao: quả bóng (Bóng đá), quả cầu lông (Cầu lông), vợt (Pickleball)
  * - Neo tại chóp dưới (0.5f, 1.0f)
  */
-private fun createCourtMarkerBitmap(
+internal fun createCourtMarkerBitmap(
     context: android.content.Context,
     sportKind: MarkerSportKind,
     isSelected: Boolean
