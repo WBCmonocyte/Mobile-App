@@ -1716,8 +1716,13 @@ public class OwnerController {
             dest.setSku(source.getSku());
             dest.setBarcode(source.getBarcode());
             dest.setSupplierName(source.getSupplierName());
+            dest.setImageUrl(source.getImageUrl());
         } else {
             dest.setStockQuantity(dest.getStockQuantity() + quantity);
+            if ((dest.getImageUrl() == null || dest.getImageUrl().isBlank())
+                    && source.getImageUrl() != null && !source.getImageUrl().isBlank()) {
+                dest.setImageUrl(source.getImageUrl());
+            }
         }
         dest.setUpdatedAt(java.time.LocalDateTime.now(clock));
         inventoryItemRepository.save(dest);
@@ -1737,6 +1742,133 @@ public class OwnerController {
                 "Đã điều chuyển " + quantity + " " + source.getUnit() + " " + source.getName() + " sang " + targetCourt.getName(),
                 result
         ));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @PostMapping("/inventory/sync-catalog")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> syncBranchInventoryCatalog(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Map<String, Object> body
+    ) {
+        User owner = requireOwner(authHeader);
+        requireInventoryReady();
+        Set<String> myCourtIds = requireOwnedCourtIds(owner);
+
+        String targetCourtId = String.valueOf(body.getOrDefault("targetCourtId", "")).trim();
+        if (targetCourtId.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Vui lòng chọn chi nhánh cần đồng bộ danh mục kho."));
+        }
+        assertCourtAccess(myCourtIds, targetCourtId);
+        Court targetCourt = courtRepository.findById(targetCourtId).orElse(null);
+        if (targetCourt == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error("Không tìm thấy chi nhánh: " + targetCourtId));
+        }
+
+        int defaultStock = body.get("defaultStock") instanceof Number n ? n.intValue() : 20;
+        if (defaultStock < 0) defaultStock = 0;
+
+        String requestedSource = String.valueOf(body.getOrDefault("sourceCourtId", "")).trim();
+        List<InventoryItem> sourceItems;
+        String resolvedSourceName = "kho chuẩn";
+        if (!requestedSource.isEmpty() && !requestedSource.equals(targetCourtId)) {
+            assertCourtAccess(myCourtIds, requestedSource);
+            sourceItems = inventoryItemRepository.findByCourtIdAndActiveTrueOrderByNameAsc(requestedSource);
+            Court sc = courtRepository.findById(requestedSource).orElse(null);
+            if (sc != null) resolvedSourceName = sc.getName();
+        } else {
+            // Pick the owned branch (other than target) that has the richest catalog
+            List<InventoryItem> allActive = inventoryItemRepository.findByActiveTrueOrderByCourtIdAscNameAsc();
+            Map<String, List<InventoryItem>> byCourt = new LinkedHashMap<>();
+            for (InventoryItem it : allActive) {
+                if (!myCourtIds.contains(it.getCourtId()) || targetCourtId.equals(it.getCourtId())) continue;
+                byCourt.computeIfAbsent(it.getCourtId(), k -> new ArrayList<>()).add(it);
+            }
+            String bestCourtId = null;
+            int bestSize = 0;
+            for (Map.Entry<String, List<InventoryItem>> e : byCourt.entrySet()) {
+                if (e.getValue().size() > bestSize) {
+                    bestSize = e.getValue().size();
+                    bestCourtId = e.getKey();
+                }
+            }
+            if (bestCourtId == null) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Chưa có chi nhánh nguồn nào có mặt hàng để đồng bộ."));
+            }
+            sourceItems = byCourt.get(bestCourtId);
+            resolvedSourceName = sourceItems.get(0).getCourtName();
+        }
+
+        if (sourceItems == null || sourceItems.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chi nhánh nguồn chưa có mặt hàng nào để đồng bộ."));
+        }
+
+        List<InventoryItem> existingTarget = inventoryItemRepository.findByCourtIdAndActiveTrue(targetCourtId);
+        Set<String> existingNames = new HashSet<>();
+        Set<String> existingSkus = new HashSet<>();
+        for (InventoryItem it : existingTarget) {
+            if (it.getName() != null) existingNames.add(it.getName().trim().toLowerCase());
+            if (it.getSku() != null && !it.getSku().isBlank()) existingSkus.add(it.getSku().trim().toLowerCase());
+        }
+
+        int created = 0;
+        int skipped = 0;
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(clock);
+        for (InventoryItem src : sourceItems) {
+            String nm = src.getName() != null ? src.getName().trim().toLowerCase() : "";
+            String sku = src.getSku() != null ? src.getSku().trim().toLowerCase() : "";
+            if (nm.isEmpty() || existingNames.contains(nm) || (!sku.isEmpty() && existingSkus.contains(sku))) {
+                skipped++;
+                continue;
+            }
+            InventoryItem copy = new InventoryItem(
+                    "inv_" + UUID.randomUUID().toString().substring(0, 8),
+                    targetCourt.getId(),
+                    targetCourt.getName(),
+                    src.getName(),
+                    src.getCategory(),
+                    src.getUnit(),
+                    src.getImportPrice(),
+                    src.getSellPrice(),
+                    defaultStock,
+                    src.getMinAlertThreshold()
+            );
+            copy.setSku(src.getSku());
+            copy.setBarcode(src.getBarcode());
+            copy.setSupplierName(src.getSupplierName());
+            copy.setImageUrl(src.getImageUrl());
+            copy.setUpdatedAt(now);
+            inventoryItemRepository.save(copy);
+
+            if (defaultStock > 0) {
+                inventoryTransactionRepository.save(new InventoryTransaction(
+                        "tx_" + UUID.randomUUID().toString().substring(0, 8),
+                        copy.getId(),
+                        copy.getName(),
+                        targetCourt.getId(),
+                        "IMPORT",
+                        defaultStock,
+                        defaultStock,
+                        copy.getImportPrice(),
+                        "Đồng bộ danh mục từ " + resolvedSourceName,
+                        owner.getFullName()
+                ));
+            }
+            existingNames.add(nm);
+            if (!sku.isEmpty()) existingSkus.add(sku);
+            created++;
+        }
+
+        String msg = created > 0
+                ? "Đã đồng bộ " + created + " mặt hàng từ " + resolvedSourceName + " sang " + targetCourt.getName()
+                  + (skipped > 0 ? " (bỏ qua " + skipped + " món đã có)" : "")
+                : "Kho " + targetCourt.getName() + " đã có đầy đủ toàn bộ danh mục từ " + resolvedSourceName + ".";
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("created", created);
+        data.put("skipped", skipped);
+        data.put("sourceCourtName", resolvedSourceName);
+        data.put("targetCourtName", targetCourt.getName());
+        data.put("message", msg);
+        return ResponseEntity.ok(ApiResponse.success(msg, data));
     }
 
     public ResponseEntity<ApiResponse<Map<String, Object>>> getInventoryStats(

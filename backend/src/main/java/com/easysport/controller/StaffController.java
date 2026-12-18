@@ -602,12 +602,28 @@ public class StaffController {
         String normalizedMethod = isQrMethod(rawMethod) ? "QR_TRANSFER" : "CASH";
 
         Optional<StaffShift> currentShift = resolveCurrentOrTodayShift(staff.getId());
-        String courtId = body.get("courtId") != null && !String.valueOf(body.get("courtId")).isBlank()
-                ? String.valueOf(body.get("courtId"))
-                : currentShift.map(StaffShift::getCourtId).orElse("court_thanh_phat");
-        String courtName = body.get("courtName") != null && !String.valueOf(body.get("courtName")).isBlank()
-                ? String.valueOf(body.get("courtName"))
-                : currentShift.map(StaffShift::getCourtName).orElse("Sân bóng Thành Phát");
+        String requestedCourtId = body.get("courtId") != null ? String.valueOf(body.get("courtId")).trim() : "";
+        String requestedCourtName = body.get("courtName") != null ? String.valueOf(body.get("courtName")).trim() : "";
+        String courtId;
+        String courtName;
+        if ("STAFF".equalsIgnoreCase(staff.getRole()) && currentShift.isPresent()
+                && currentShift.get().getCourtId() != null && !currentShift.get().getCourtId().isBlank()) {
+            String shiftCourtId = currentShift.get().getCourtId().trim();
+            if (!requestedCourtId.isEmpty() && !requestedCourtId.equals(shiftCourtId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nhân viên chỉ được bán hàng POS tại chi nhánh đang trực.");
+            }
+            courtId = shiftCourtId;
+            courtName = (currentShift.get().getCourtName() != null && !currentShift.get().getCourtName().isBlank())
+                    ? currentShift.get().getCourtName()
+                    : (!requestedCourtName.isEmpty() ? requestedCourtName : "Sân bóng Thành Phát");
+        } else {
+            courtId = !requestedCourtId.isEmpty()
+                    ? requestedCourtId
+                    : currentShift.map(StaffShift::getCourtId).orElse("court_thanh_phat");
+            courtName = !requestedCourtName.isEmpty()
+                    ? requestedCourtName
+                    : currentShift.map(StaffShift::getCourtName).orElse("Sân bóng Thành Phát");
+        }
 
         deductInventoryForPos(body.get("items"), courtId, staff.getFullName(), "Bán lẻ tại quầy POS");
 
@@ -721,6 +737,7 @@ public class StaffController {
         }
         InventoryItem item = inventoryItemRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy mặt hàng."));
+        requireActiveShiftIfStaff(staff, item.getCourtId());
         String allowedCourt = resolveStaffInventoryCourtId(staff, item.getCourtId());
         if (!Objects.equals(allowedCourt, item.getCourtId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nhân viên chỉ được nhập kho tại chi nhánh đang trực.");
@@ -766,6 +783,7 @@ public class StaffController {
         }
         InventoryItem item = inventoryItemRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy mặt hàng."));
+        requireActiveShiftIfStaff(staff, item.getCourtId());
         String allowedCourt = resolveStaffInventoryCourtId(staff, item.getCourtId());
         if (!Objects.equals(allowedCourt, item.getCourtId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Nhân viên chỉ được kiểm kê kho tại chi nhánh đang trực.");

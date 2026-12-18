@@ -397,9 +397,11 @@ fun StaffDashboardScreen(
                 StaffTab.POS -> StaffPosTab(
                     bookings = bookings,
                     assignedCourt = assignedCourt,
+                    branchFallbackName = currentShiftForContext?.courtName.orEmpty(),
                     initialSelectedBookingId = posPreselectedBookingId,
                     retailSales = retailSales,
                     inventoryItems = inventoryItems,
+                    onOpenInventory = { currentTab = StaffTab.INVENTORY },
                     onSubmitPos = { targetBookingId, note, amount, method, orderItems, onReset ->
                         if (currentShiftForContext == null || currentShiftForContext.status != "ACTIVE") {
                             showOutOfShiftDialog = true
@@ -531,7 +533,12 @@ fun StaffDashboardScreen(
                     branchName = assignedCourt?.name ?: currentShiftForContext?.courtName.orEmpty(),
                     items = inventoryItems,
                     transactions = inventoryTransactions,
+                    onOpenPos = { currentTab = StaffTab.POS },
                     onRestock = { item, qty, note ->
+                        if (currentShiftForContext == null || currentShiftForContext.status != "ACTIVE") {
+                            showOutOfShiftDialog = true
+                            return@StaffInventoryTab
+                        }
                         scope.launch {
                             StaffOwnerApiClient.staffRestockInventory(item.id, qty, note)
                                 .onSuccess { msg ->
@@ -544,6 +551,10 @@ fun StaffDashboardScreen(
                         }
                     },
                     onAdjust = { item, mode, qty, note ->
+                        if (currentShiftForContext == null || currentShiftForContext.status != "ACTIVE") {
+                            showOutOfShiftDialog = true
+                            return@StaffInventoryTab
+                        }
                         scope.launch {
                             StaffOwnerApiClient.staffAdjustInventory(item.id, mode, qty, note)
                                 .onSuccess { msg ->
@@ -2092,15 +2103,18 @@ private fun StaffBookingsTab(
 private fun StaffPosTab(
     bookings: List<StaffBookingItem>,
     assignedCourt: Court?,
+    branchFallbackName: String = "",
     initialSelectedBookingId: String?,
     retailSales: List<PosSaleItem>,
     inventoryItems: List<InventoryItemModel>,
+    onOpenInventory: () -> Unit = {},
     onSubmitPos: (targetBookingId: String?, note: String, amount: Int, method: String, orderItems: List<PosOrderItemRequest>, onReset: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val activeBookings = remember(bookings, assignedCourt) {
-        bookings.filter { it.status == "CHECKED_IN" }
-            .sortedByDescending { assignedCourt != null && it.courtId == assignedCourt.id }
+        bookings.filter {
+            it.status == "CHECKED_IN" && (assignedCourt == null || it.courtId == assignedCourt.id)
+        }
     }
     var selectedBookingId by remember(initialSelectedBookingId, activeBookings) {
         mutableStateOf(
@@ -2113,15 +2127,22 @@ private fun StaffPosTab(
     }
     var paymentMethod by remember { mutableStateOf("Tiền mặt") }
     var posSearchQuery by remember { mutableStateOf("") }
+    var posCategoryFilter by remember { mutableStateOf("ALL") } // ALL | DRINK | EQUIPMENT | ACCESSORY
     var cartCounts by remember(inventoryItems) { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
-    val filteredPosItems = remember(inventoryItems, posSearchQuery) {
+    val lowStockCount = remember(inventoryItems) { inventoryItems.count { it.lowStock || it.stockQuantity <= 0 } }
+    val posBranchTitle = assignedCourt?.name?.ifBlank { branchFallbackName }?.ifBlank { "Chi nhánh đang trực" }
+        ?: branchFallbackName.ifBlank { "Chi nhánh đang trực" }
+
+    val filteredPosItems = remember(inventoryItems, posSearchQuery, posCategoryFilter) {
         val q = posSearchQuery.trim().lowercase()
-        if (q.isEmpty()) inventoryItems
-        else inventoryItems.filter {
-            it.name.lowercase().contains(q) ||
+        inventoryItems.filter {
+            val catMatch = posCategoryFilter == "ALL" || it.category.equals(posCategoryFilter, ignoreCase = true)
+            val qMatch = q.isEmpty() ||
+                it.name.lowercase().contains(q) ||
                 it.sku.lowercase().contains(q) ||
                 it.barcode.lowercase().contains(q)
+            catMatch && qMatch
         }
     }
 
@@ -2137,6 +2158,66 @@ private fun StaffPosTab(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 0. Active Branch Warehouse Sync Banner
+            item {
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(ProColors.PrimarySoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Storefront, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(20.dp))
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Kho POS · $posBranchTitle",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ProColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (lowStockCount > 0)
+                                    "${inventoryItems.size} mặt hàng · $lowStockCount sắp/hết hàng"
+                                else "${inventoryItems.size} mặt hàng sẵn sàng bán",
+                                fontSize = 11.5.sp,
+                                color = if (lowStockCount > 0) ProColors.Rose else ProColors.Muted,
+                                maxLines = 1,
+                            )
+                        }
+                        Surface(
+                            onClick = onOpenInventory,
+                            color = ProColors.PrimarySoft,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(Icons.Rounded.Inventory2, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(14.dp))
+                                Text("Mở kho", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ProColors.Primary)
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 ProCard {
                     Column(Modifier.padding(14.dp)) {
@@ -2204,6 +2285,29 @@ private fun StaffPosTab(
                             unfocusedContainerColor = Color.White
                         )
                     )
+                }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "ALL" to "Tất cả (${inventoryItems.size})",
+                            "DRINK" to "Nước uống",
+                            "EQUIPMENT" to "Dụng cụ",
+                            "ACCESSORY" to "Phụ kiện",
+                        ).forEach { (code, label) ->
+                            item {
+                                val active = posCategoryFilter == code
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { posCategoryFilter = code },
+                                    label = { Text(label, fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = ProColors.Primary,
+                                        selectedLabelColor = Color.White,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -2308,7 +2412,18 @@ private fun StaffPosTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Tổng cộng ($itemCount món)", fontSize = 12.sp, color = ProColors.Muted)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Tổng cộng ($itemCount món)", fontSize = 12.sp, color = ProColors.Muted)
+                            if (itemCount > 0) {
+                                Text(
+                                    "Xóa giỏ",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ProColors.Rose,
+                                    modifier = Modifier.clickable { cartCounts = emptyMap() },
+                                )
+                            }
+                        }
                         Text("${total.vnd()} đ", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = ProColors.Primary)
                     }
                     Spacer(Modifier.width(12.dp))

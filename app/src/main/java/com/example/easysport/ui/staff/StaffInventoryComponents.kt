@@ -37,6 +37,7 @@ internal fun StaffInventoryTab(
     branchName: String,
     items: List<InventoryItemModel>,
     transactions: List<InventoryTransactionModel>,
+    onOpenPos: () -> Unit = {},
     onRestock: (item: InventoryItemModel, quantity: Int, note: String) -> Unit,
     onAdjust: (item: InventoryItemModel, mode: String, quantity: Int, note: String) -> Unit,
 ) {
@@ -132,6 +133,28 @@ internal fun StaffInventoryTab(
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (lowStockCount > 0) Color(0xFFFCA5A5) else Color(0xFF6EE7B7),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenPos,
+                        shape = RoundedCornerShape(11.dp),
+                        color = Color.White.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Rounded.PointOfSale, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Chuyển nhanh sang Quầy POS bán hàng",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
                             )
                         }
                     }
@@ -308,7 +331,26 @@ private fun StaffInventoryItemCard(
         "ACCESSORY" -> "Phụ kiện"
         else -> item.category
     }
-    ProCard(accentBorderColor = if (item.lowStock) ProColors.Rose.copy(alpha = 0.45f) else null) {
+    val stockColor = when {
+        item.stockQuantity <= 0 -> ProColors.Rose
+        item.lowStock -> ProColors.Amber
+        else -> ProColors.Emerald
+    }
+    val stockBg = when {
+        item.stockQuantity <= 0 -> ProColors.RoseBg
+        item.lowStock -> ProColors.AmberBg
+        else -> ProColors.EmeraldBg
+    }
+    val stockText = when {
+        item.stockQuantity <= 0 -> "Hết hàng"
+        item.lowStock -> "Sắp hết · ${item.stockQuantity}"
+        else -> "Còn ${item.stockQuantity} ${item.unit}"
+    }
+    val stockProgress = if (item.minAlertThreshold > 0) {
+        (item.stockQuantity.toFloat() / (item.minAlertThreshold * 3f)).coerceIn(0f, 1f)
+    } else if (item.stockQuantity > 0) 1f else 0f
+
+    ProCard(accentBorderColor = if (item.stockQuantity <= 0) ProColors.Rose.copy(alpha = 0.45f) else if (item.lowStock) ProColors.Amber.copy(alpha = 0.45f) else null) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -339,12 +381,22 @@ private fun StaffInventoryItemCard(
                     }
                 }
                 ProStatusDotPill(
-                    text = if (item.lowStock) "Sắp hết · ${item.stockQuantity}" else "Còn ${item.stockQuantity} ${item.unit}",
-                    dotColor = if (item.lowStock) ProColors.Rose else ProColors.Emerald,
-                    textColor = if (item.lowStock) ProColors.Rose else ProColors.Emerald,
-                    bgColor = if (item.lowStock) ProColors.RoseBg else ProColors.EmeraldBg,
+                    text = stockText,
+                    dotColor = stockColor,
+                    textColor = stockColor,
+                    bgColor = stockBg,
                 )
             }
+
+            LinearProgressIndicator(
+                progress = { stockProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = stockColor,
+                trackColor = ProColors.Surface,
+            )
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(

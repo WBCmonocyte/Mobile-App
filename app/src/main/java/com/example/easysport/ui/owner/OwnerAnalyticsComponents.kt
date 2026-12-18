@@ -514,22 +514,24 @@ internal fun OwnerAnalyticsScreen(
             else -> {
                 // INVENTORY & P&L TAB
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = selectedBranchId == null,
-                                onClick = { onSelectBranch(null) },
-                                label = { Text("Tất cả chi nhánh", fontSize = 12.sp) },
-                            )
-                        }
-                        items(overview.branchRevenues.filter { it.revenue > 0L || it.courtId == selectedBranchId }.ifEmpty { overview.branchRevenues.take(8) }) { b ->
-                            FilterChip(
-                                selected = selectedBranchId == b.courtId,
-                                onClick = { onSelectBranch(b.courtId) },
-                                label = { Text(b.courtName, fontSize = 12.sp) },
+                    val analyticsBranchOpts = remember(overview.branchRevenues) {
+                        overview.branchRevenues.map {
+                            Triple(
+                                it.courtId,
+                                it.courtName,
+                                if (it.revenue > 0L) "Doanh thu: ${it.revenue.vndLong()} đ" else it.address,
                             )
                         }
                     }
+                    OwnerBranchOptionSelectorBar(
+                        options = analyticsBranchOpts,
+                        selectedId = selectedBranchId,
+                        allowAll = true,
+                        allLabel = "Tất cả chi nhánh",
+                        subtitleWhenAll = "Thống kê kho & P&L toàn hệ thống",
+                        actionLabel = "Đổi sân",
+                        onSelect = onSelectBranch,
+                    )
                 }
 
                 item {

@@ -1154,6 +1154,23 @@ object StaffOwnerApiClient {
         }
     }
 
+    suspend fun syncBranchInventoryCatalog(
+        targetCourtId: String,
+        sourceCourtId: String? = null,
+        defaultStock: Int = 20,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("targetCourtId", targetCourtId)
+                if (!sourceCourtId.isNullOrBlank()) put("sourceCourtId", sourceCourtId)
+                put("defaultStock", defaultStock)
+            }
+            val (code, body) = send("POST", "${baseUrl()}/api/owner/inventory/sync-catalog", payload.toString())
+            if (code !in 200..299) throw IllegalStateException(parseError(body, "Đồng bộ danh mục kho thất bại"))
+            JSONObject(body).optString("message", "Đã đồng bộ danh mục hàng hóa")
+        }
+    }
+
     suspend fun getOwnerInventoryStats(
         courtId: String? = null,
         period: String = "ALL",
