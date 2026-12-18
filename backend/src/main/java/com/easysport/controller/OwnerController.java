@@ -60,6 +60,9 @@ public class OwnerController {
     private final InventoryItemRepository inventoryItemRepository;
     private final InventoryTransactionRepository inventoryTransactionRepository;
 
+    @Autowired(required = false)
+    private com.easysport.service.NotificationService notificationService;
+
     public OwnerController(AuthService authService,
                            BookingRepository bookingRepository,
                            CourtRepository courtRepository,
@@ -760,6 +763,30 @@ public class OwnerController {
         return ResponseEntity.ok(ApiResponse.success(String.valueOf(result.get("message")), result));
     }
 
+    @PostMapping("/shifts/copy-prev-week")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> copyPreviousWeekShifts(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        User owner = requireOwner(authHeader);
+        String weekStartParam = body != null && body.get("weekStart") != null
+                ? String.valueOf(body.get("weekStart"))
+                : null;
+        String courtId = body != null && body.get("courtId") != null
+                ? String.valueOf(body.get("courtId")).trim()
+                : null;
+        if (courtId != null && !courtId.isBlank() && !"ALL".equalsIgnoreCase(courtId)) {
+            Court c = courtRepository.findById(courtId).orElse(null);
+            if (c != null && c.getOwnerId() != null && !Objects.equals(c.getOwnerId(), owner.getId())) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.FORBIDDEN, "Bạn không có quyền sao chép ca cho cụm sân khác.");
+            }
+        }
+        LocalDate baseDate = resolveWeekStartDate(weekStartParam);
+        Map<String, Object> result = shiftPlanningService.copyPreviousWeek(baseDate, courtId);
+        return ResponseEntity.ok(ApiResponse.success(String.valueOf(result.get("message")), result));
+    }
+
     private LocalDate resolveWeekStartDate(String weekStartParam) {
         if (weekStartParam == null || weekStartParam.isBlank()) {
             return LocalDate.now(clock);
@@ -802,6 +829,16 @@ public class OwnerController {
         String notes = String.valueOf(body.getOrDefault("notes", ""));
 
         StaffShift shift = shiftPlanningService.assign(staff, shiftDate, shiftSlot, duty, notes, courtId, courtName);
+        if (notificationService != null) {
+            notificationService.createNotification(
+                    staff.getId(),
+                    "SHIFT_ASSIGNED",
+                    "Bạn có ca trực mới",
+                    courtName + " · " + shift.getShiftDate() + " · " + shift.getShiftSlot() + " (" + duty + ")",
+                    null,
+                    "shift_assign_" + shift.getId()
+            );
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã phân ca thành công cho " + staff.getFullName(), shift));
     }
 
@@ -860,6 +897,16 @@ public class OwnerController {
         report.setStatus("CONFIRMED");
         report.setConfirmedBy(owner.getFullName());
         shiftReportRepository.save(report);
+        if (notificationService != null && report.getStaffId() != null) {
+            notificationService.createNotification(
+                    report.getStaffId(),
+                    "SHIFT_REPORT_CONFIRMED",
+                    "Báo cáo két đã được duyệt",
+                    "Chủ sân " + owner.getFullName() + " đã xác nhận thu đủ két tiền (" + report.getCourtName() + " · " + report.getShiftDate() + ").",
+                    null,
+                    "shift_rep_ok_" + report.getId() + "_" + System.currentTimeMillis()
+            );
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã xác nhận thu đủ két tiền", report));
     }
 
@@ -889,6 +936,16 @@ public class OwnerController {
         String oldNote = report.getHandoverNote() != null ? report.getHandoverNote().trim() : "";
         report.setHandoverNote(oldNote.isEmpty() ? "[Chủ sân: " + ownerNote + "]" : oldNote + " · [Chủ sân: " + ownerNote + "]");
         shiftReportRepository.save(report);
+        if (notificationService != null && report.getStaffId() != null) {
+            notificationService.createNotification(
+                    report.getStaffId(),
+                    "SHIFT_REPORT_REJECTED",
+                    "Báo cáo két cần kiểm tra lại",
+                    report.getCourtName() + " · Ghi chú chủ sân: " + ownerNote,
+                    null,
+                    "shift_rep_rej_" + report.getId() + "_" + System.currentTimeMillis()
+            );
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã đánh dấu báo cáo cần kiểm lại", report));
     }
 
@@ -1360,6 +1417,9 @@ public class OwnerController {
         if (body.get("supplierName") != null) {
             item.setSupplierName(String.valueOf(body.get("supplierName")).trim());
         }
+        if (body.get("imageUrl") != null) {
+            item.setImageUrl(String.valueOf(body.get("imageUrl")).trim());
+        }
         inventoryItemRepository.save(item);
 
         if (stockQuantity > 0) {
@@ -1418,6 +1478,9 @@ public class OwnerController {
         }
         if (body.containsKey("supplierName")) {
             item.setSupplierName(body.get("supplierName") != null ? String.valueOf(body.get("supplierName")).trim() : "");
+        }
+        if (body.containsKey("imageUrl")) {
+            item.setImageUrl(body.get("imageUrl") != null ? String.valueOf(body.get("imageUrl")).trim() : "");
         }
         item.setUpdatedAt(java.time.LocalDateTime.now(clock));
         inventoryItemRepository.save(item);
@@ -1973,8 +2036,47 @@ public class OwnerController {
         m.put("sku", item.getSku() != null ? item.getSku() : "");
         m.put("barcode", item.getBarcode() != null ? item.getBarcode() : "");
         m.put("supplierName", item.getSupplierName() != null ? item.getSupplierName() : "");
+        m.put("imageUrl", item.getImageUrl() != null ? item.getImageUrl() : "");
         m.put("updatedAt", item.getUpdatedAt() != null ? item.getUpdatedAt().toString() : "");
         return m;
+    }
+
+    @PostMapping("/uploads/image")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadOwnerImage(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Map<String, Object> body
+    ) {
+        requireOwner(authHeader);
+        String b64 = body.get("base64") != null ? String.valueOf(body.get("base64")).trim() : "";
+        if (b64.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Thiếu dữ liệu ảnh."));
+        }
+        int commaIdx = b64.indexOf(',');
+        if (commaIdx >= 0) {
+            b64 = b64.substring(commaIdx + 1);
+        }
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getDecoder().decode(b64);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Dữ liệu ảnh không hợp lệ."));
+        }
+        if (bytes.length == 0 || bytes.length > 3 * 1024 * 1024) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Ảnh phải có kích thước tối đa 3MB."));
+        }
+        String rawName = body.get("fileName") != null ? String.valueOf(body.get("fileName")).toLowerCase() : "product.jpg";
+        String ext = rawName.endsWith(".png") ? ".png" : (rawName.endsWith(".webp") ? ".webp" : ".jpg");
+        String fileName = "inv_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12) + ext;
+        try {
+            java.nio.file.Path dir = java.nio.file.Paths.get("uploads", "inventory").toAbsolutePath();
+            java.nio.file.Files.createDirectories(dir);
+            java.nio.file.Files.write(dir.resolve(fileName), bytes);
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Không thể lưu ảnh trên máy chủ: " + ex.getMessage()));
+        }
+        String url = "/uploads/inventory/" + fileName;
+        return ResponseEntity.ok(ApiResponse.success("Tải ảnh lên thành công", Map.of("url", url)));
     }
 
     private static Map<String, Object> toInventoryTxMap(InventoryTransaction tx) {

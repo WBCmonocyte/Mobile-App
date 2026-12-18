@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Directions
@@ -100,7 +101,10 @@ import com.example.easysport.data.model.StaffShiftItem
 import com.example.easysport.data.model.StaffWorkload
 import com.example.easysport.data.remote.StaffOwnerApiClient
 import com.example.easysport.data.repository.CourtStore
+import com.example.easysport.data.repository.NetworkNotificationRepository
 import com.example.easysport.data.repository.UserStore
+import com.example.easysport.ui.common.RoleNotificationInboxSheet
+import com.example.easysport.ui.home.AppNotification
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsMotion
@@ -172,10 +176,15 @@ fun OwnerDashboardScreen(
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var ownerNotifications by remember { mutableStateOf<List<AppNotification>>(emptyList()) }
+    var unreadNotifCount by remember { mutableIntStateOf(0) }
+    var isLoadingNotifs by remember { mutableStateOf(false) }
     var showAssignSheet by remember { mutableStateOf(false) }
     var assignInitialDate by remember { mutableStateOf<String?>(null) }
     var assignInitialSlot by remember { mutableStateOf<String?>(null) }
     var showAutoAssignConfirm by remember { mutableStateOf(false) }
+    var showCopyPrevWeekConfirm by remember { mutableStateOf(false) }
     var pendingConfirmReport by remember { mutableStateOf<ShiftReportItem?>(null) }
     var pendingRejectReport by remember { mutableStateOf<ShiftReportItem?>(null) }
     var pendingDeleteShift by remember { mutableStateOf<StaffShiftItem?>(null) }
@@ -239,6 +248,7 @@ fun OwnerDashboardScreen(
             StaffOwnerApiClient.getOwnerInventoryStats(targetInvBranch, targetInvPeriod, targetStartDate, targetEndDate).onSuccess { inventoryStats = it }
             runCatching { StaffOwnerApiClient.getOwnerSuppliers() }.onSuccess { suppliers = it }
             runCatching { StaffOwnerApiClient.getOwnerTournaments() }.onSuccess { tournaments = it }
+            NetworkNotificationRepository.getUnreadCount().onSuccess { unreadNotifCount = it }
             isRefreshing = false
         }
     }
@@ -308,6 +318,18 @@ fun OwnerDashboardScreen(
                     { currentScreen = OwnerScreen.HOME }
                 } else null,
                 onProfileClick = { showProfileDialog = true },
+                unreadNotificationCount = unreadNotifCount,
+                onNotificationsClick = {
+                    showNotificationsSheet = true
+                    scope.launch {
+                        isLoadingNotifs = true
+                        NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                            ownerNotifications = list
+                            unreadNotifCount = list.count { !it.isRead }
+                        }
+                        isLoadingNotifs = false
+                    }
+                },
             )
         },
         bottomBar = {
@@ -429,6 +451,7 @@ fun OwnerDashboardScreen(
                     onNextWeek = { shiftWeekBy(7) },
                     onJumpToDate = { picked -> jumpToWeekOf(picked) },
                     onAutoAssign = { showAutoAssignConfirm = true },
+                    onCopyPrevWeek = { showCopyPrevWeekConfirm = true },
                     onOpenAssign = {
                         assignInitialDate = null
                         assignInitialSlot = null
@@ -731,6 +754,41 @@ fun OwnerDashboardScreen(
             roleLabel = "CHỦ SÂN",
             onDismiss = { showProfileDialog = false },
             onRequestLogout = { showLogoutConfirm = true },
+        )
+    }
+
+    if (showNotificationsSheet) {
+        RoleNotificationInboxSheet(
+            title = "Thông báo Chủ sân",
+            notifications = ownerNotifications,
+            isLoading = isLoadingNotifs,
+            onRefresh = {
+                scope.launch {
+                    isLoadingNotifs = true
+                    NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                        ownerNotifications = list
+                        unreadNotifCount = list.count { !it.isRead }
+                    }
+                    isLoadingNotifs = false
+                }
+            },
+            onMarkRead = { id ->
+                scope.launch {
+                    NetworkNotificationRepository.markRead(id).onSuccess {
+                        ownerNotifications = ownerNotifications.map { if (it.id == id) it.copy(isRead = true) else it }
+                        unreadNotifCount = ownerNotifications.count { !it.isRead }
+                    }
+                }
+            },
+            onMarkAllRead = {
+                scope.launch {
+                    NetworkNotificationRepository.markAllRead().onSuccess {
+                        ownerNotifications = ownerNotifications.map { it.copy(isRead = true) }
+                        unreadNotifCount = 0
+                    }
+                }
+            },
+            onDismiss = { showNotificationsSheet = false },
         )
     }
 
@@ -1057,8 +1115,42 @@ fun OwnerDashboardScreen(
         )
     }
 
+    if (showCopyPrevWeekConfirm) {
+        val targetWeek = schedule?.weekStart ?: weekStart ?: LocalDate.now()
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        val branchLabel = courts.firstOrNull { it.id == selectedBranchId }?.name ?: "tất cả chi nhánh"
+        AlertDialog(
+            onDismissRequest = { showCopyPrevWeekConfirm = false },
+            containerColor = Color.White,
+            title = { Text("Sao chép lịch tuần trước?", fontWeight = FontWeight.Bold, color = EsColors.Title) },
+            text = {
+                Text(
+                    "Hệ thống sẽ sao chép toàn bộ ca trực hợp lệ từ tuần trước sang tuần $targetWeek ($branchLabel). Các ca trùng, vượt giờ hoặc đã qua sẽ tự động bỏ qua.",
+                    color = EsColors.Body
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCopyPrevWeekConfirm = false
+                    scope.launch {
+                        StaffOwnerApiClient.copyPreviousWeekShifts(targetWeek, selectedBranchId)
+                            .onSuccess { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                refreshAll(targetWeek)
+                            }
+                            .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                    }
+                }) { Text("Sao chép ngay", color = EsColors.Primary, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCopyPrevWeekConfirm = false }) { Text("Hủy", color = EsColors.Body) }
+            }
+        )
+    }
+
     if (showAssignSheet) {
-        AssignShiftBottomSheet(
+        ProAssignShiftBottomSheet(
             staffList = staffList,
             courts = courts,
             schedule = schedule,
@@ -1066,15 +1158,31 @@ fun OwnerDashboardScreen(
             initialSlot = assignInitialSlot,
             initialCourtId = selectedBranchId,
             onDismiss = { showAssignSheet = false },
-            onConfirm = { staffId, date, slot, duty, notes, courtId, courtName ->
+            onConfirmBatch = { staffId, dates, slot, duty, notes, courtId, courtName ->
                 scope.launch {
-                    StaffOwnerApiClient.assignOwnerShift(staffId, date, slot, duty, notes, courtId, courtName)
-                        .onSuccess {
-                            showAssignSheet = false
-                            Toast.makeText(context, "Đã phân ca thành công", Toast.LENGTH_SHORT).show()
-                            refreshAll()
+                    var okCount = 0
+                    var failCount = 0
+                    var firstErr: String? = null
+                    dates.forEach { dateStr ->
+                        StaffOwnerApiClient.assignOwnerShift(staffId, dateStr, slot, duty, notes, courtId, courtName)
+                            .onSuccess { okCount++ }
+                            .onFailure { err ->
+                                failCount++
+                                if (firstErr == null) firstErr = err.message
+                            }
+                    }
+                    if (okCount > 0) {
+                        showAssignSheet = false
+                        val summary = if (failCount == 0) {
+                            if (okCount == 1) "Đã phân ca thành công" else "Đã phân thành công $okCount ngày trực"
+                        } else {
+                            "Đã xếp $okCount ngày, bỏ qua $failCount ngày (${firstErr ?: "vi phạm quy định"})"
                         }
-                        .onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                        Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+                        refreshAll()
+                    } else {
+                        Toast.makeText(context, firstErr ?: "Không thể phân ca", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         )
@@ -1173,15 +1281,15 @@ fun OwnerDashboardScreen(
                 showInventoryForm = false
                 editingInventoryItem = null
             },
-            onSave = { courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup ->
+            onSave = { courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup, imgUrl ->
                 val editing = editingInventoryItem
                 showInventoryForm = false
                 editingInventoryItem = null
                 scope.launch {
                     val res = if (editing == null) {
-                        StaffOwnerApiClient.createInventoryItem(courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup)
+                        StaffOwnerApiClient.createInventoryItem(courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup, imgUrl)
                     } else {
-                        StaffOwnerApiClient.updateInventoryItem(editing.id, name, category, unit, imp, sell, minA, sku, barcode, sup)
+                        StaffOwnerApiClient.updateInventoryItem(editing.id, name, category, unit, imp, sell, minA, sku, barcode, sup, imgUrl)
                     }
                     res.onSuccess {
                         Toast.makeText(context, if (editing == null) "Đã thêm $name vào kho" else "Đã cập nhật $name", Toast.LENGTH_SHORT).show()
@@ -1780,6 +1888,7 @@ private fun OwnerShiftsTab(
     onNextWeek: () -> Unit,
     onJumpToDate: (LocalDate) -> Unit,
     onAutoAssign: () -> Unit,
+    onCopyPrevWeek: () -> Unit,
     onOpenAssign: () -> Unit,
     onSlotClick: (date: String, slotLabel: String) -> Unit,
     onDeleteShift: (StaffShiftItem) -> Unit,
@@ -1820,22 +1929,12 @@ private fun OwnerShiftsTab(
     ) {
         if (courts.isNotEmpty()) {
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(
-                            selected = selectedBranchId == null,
-                            onClick = { onSelectBranch(null) },
-                            label = { Text("Tất cả chi nhánh") }
-                        )
-                    }
-                    items(courts) { c ->
-                        FilterChip(
-                            selected = selectedBranchId == c.id,
-                            onClick = { onSelectBranch(c.id) },
-                            label = { Text(c.name) }
-                        )
-                    }
-                }
+                OwnerBranchSelectorBar(
+                    courts = courts,
+                    selectedBranchId = selectedBranchId,
+                    allowAll = true,
+                    onSelectBranch = onSelectBranch,
+                )
             }
         }
         // a. Thanh chọn lịch kiểu Tạo giải đấu & độ phủ ca
@@ -1938,6 +2037,23 @@ private fun OwnerShiftsTab(
                             Text("Phân ca tay", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                     }
+                    Surface(
+                        onClick = onCopyPrevWeek,
+                        shape = RoundedCornerShape(11.dp),
+                        color = ProColors.Surface,
+                        border = BorderStroke(1.dp, ProColors.Border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = ProColors.Primary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sao chép lịch từ tuần trước", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.Ink)
+                        }
+                    }
                 }
             }
         }
@@ -2008,9 +2124,9 @@ private fun OwnerShiftsTab(
             }
         }
 
-        // d. Chế độ Theo ngày (chọn lịch chuẩn Material 3 giống Tạo giải đấu) / Cả tuần
+        // d. Chế độ Theo ngày / Bảng tuần (ma trận 7x3) / Chi tiết 7 ngày
         item {
-            var viewMode by remember { mutableStateOf("DAY") } // "DAY", "WEEK"
+            var viewMode by remember { mutableStateOf("DAY") } // "DAY", "MATRIX", "WEEK"
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier
@@ -2020,7 +2136,7 @@ private fun OwnerShiftsTab(
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf("DAY" to "Theo ngày", "WEEK" to "Cả tuần").forEach { (key, label) ->
+                    listOf("DAY" to "Theo ngày", "MATRIX" to "Bảng tuần", "WEEK" to "Chi tiết").forEach { (key, label) ->
                         val active = viewMode == key
                         Box(
                             modifier = Modifier
@@ -2041,6 +2157,12 @@ private fun OwnerShiftsTab(
                     }
                 }
                 when (viewMode) {
+                    "MATRIX" -> {
+                        OwnerWeekMatrixCard(
+                            schedule = schedule,
+                            onCellClick = onSlotClick,
+                        )
+                    }
                     "DAY" -> if (schedule.days.isNotEmpty()) {
                         val parsedSel = remember(selectedDate) {
                             runCatching { LocalDate.parse(selectedDate, dateFmt) }.getOrElse { today }
@@ -2599,8 +2721,9 @@ private fun OwnerReportsTab(
     val pendingCount = reports.count { it.status == "PENDING" }
     val pendingRecurringCount = recurringRequests.count { it.status == "PENDING" }
     var subTabIndex by remember { mutableIntStateOf(if (pendingRecurringCount > 0 && pendingCount == 0) 1 else 0) }
-    var periodFilter by remember { mutableStateOf("ALL") } // "TODAY", "WEEK", "MONTH", "ALL", "DATE"
-    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var periodFilter by remember { mutableStateOf("ALL") } // "TODAY", "WEEK", "MONTH", "ALL", "CUSTOM"
+    var customStartDate by remember { mutableStateOf<LocalDate?>(null) }
+    var customEndDate by remember { mutableStateOf<LocalDate?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
@@ -2615,18 +2738,16 @@ private fun OwnerReportsTab(
         return runCatching { LocalDate.parse(m, dateFmt) }.getOrNull()
     }
 
-    val datesWithReports = remember(reports) {
-        reports.mapNotNull { extractReportDate(it.shiftDate) }.toSet()
-    }
-
-    val filteredReports = remember(reports, periodFilter, pickedDate) {
+    val filteredReports = remember(reports, periodFilter, customStartDate, customEndDate) {
         reports.filter { r ->
             val d = extractReportDate(r.shiftDate)
             when (periodFilter) {
                 "TODAY" -> d == today
                 "WEEK" -> d != null && !d.isBefore(weekStart) && !d.isAfter(weekStart.plusDays(6))
                 "MONTH" -> d != null && YearMonth.from(d) == currentYm
-                "DATE" -> pickedDate != null && d == pickedDate
+                "CUSTOM" -> d != null &&
+                    (customStartDate == null || !d.isBefore(customStartDate)) &&
+                    (customEndDate == null || !d.isAfter(customEndDate))
                 else -> true
             }
         }
@@ -2675,97 +2796,14 @@ private fun OwnerReportsTab(
             return@LazyColumn
         }
 
-        // Bộ lọc thời gian rõ ràng: Hôm nay / Tuần này / Tháng này / Tất cả + nút Chọn ngày trên lịch
+        // Bộ lọc thời gian thống nhất (đồng bộ 100% với màn hình Báo cáo & Thống kê)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        "TODAY" to "Hôm nay",
-                        "WEEK" to "Tuần",
-                        "MONTH" to "Tháng",
-                        "ALL" to "Tất cả",
-                    ).forEach { (key, label) ->
-                        val selected = periodFilter == key
-                        Surface(
-                            color = if (selected) ProColors.Primary else Color.White,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, if (selected) ProColors.Primary else ProColors.Border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable {
-                                    periodFilter = key
-                                    pickedDate = null
-                                }
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.White else ProColors.SubInk,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
-                            )
-                        }
-                    }
-                    // Nút mở lịch chọn 1 ngày bất kỳ
-                    val isDateSelected = periodFilter == "DATE" && pickedDate != null
-                    Surface(
-                        color = if (isDateSelected) ProColors.Primary else Color.White,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, if (isDateSelected) ProColors.Primary else ProColors.Primary.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { showDatePicker = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.DateRange,
-                                contentDescription = "Chọn ngày",
-                                tint = if (isDateSelected) Color.White else ProColors.Primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (isDateSelected) pickedDate!!.format(DateTimeFormatter.ofPattern("dd/MM")) else "Lịch",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDateSelected) Color.White else ProColors.Primary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                if (periodFilter == "DATE" && pickedDate != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Đang xem ngày: ${pickedDate!!.format(dateFmt)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ProColors.Primary
-                        )
-                        Text(
-                            text = "Đổi ngày",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ProColors.Primary,
-                            modifier = Modifier.clickable { showDatePicker = true }
-                        )
-                    }
-                }
-            }
+            OwnerPeriodSelectorBar(
+                selectedPeriod = periodFilter,
+                customStartDate = customStartDate?.toString(),
+                customEndDate = customEndDate?.toString(),
+                onClick = { showDatePicker = true },
+            )
         }
 
         item {
@@ -2995,15 +3033,23 @@ private fun OwnerReportsTab(
     }
 
     if (showDatePicker) {
-        CashboxCalendarPickerDialog(
-            initialDate = pickedDate ?: today,
-            datesWithReports = datesWithReports,
+        AnalyticsDateRangeBottomSheet(
+            selectedPeriod = periodFilter,
+            initialStart = customStartDate ?: today.minusDays(6),
+            initialEnd = customEndDate ?: today,
             onDismiss = { showDatePicker = false },
-            onSelectDate = { date ->
-                pickedDate = date
-                periodFilter = "DATE"
+            onSelectQuickPeriod = { periodKey ->
+                periodFilter = periodKey
+                customStartDate = null
+                customEndDate = null
                 showDatePicker = false
-            }
+            },
+            onApplyCustomRange = { sDate, eDate ->
+                periodFilter = "CUSTOM"
+                customStartDate = sDate
+                customEndDate = eDate
+                showDatePicker = false
+            },
         )
     }
 }

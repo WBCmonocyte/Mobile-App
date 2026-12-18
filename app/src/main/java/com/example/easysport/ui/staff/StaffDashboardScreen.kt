@@ -87,7 +87,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.easysport.data.repository.CourtStore
 import com.example.easysport.data.repository.PaymentReturnBus
+import com.example.easysport.data.repository.NetworkNotificationRepository
 import com.example.easysport.data.repository.UserStore
+import com.example.easysport.ui.common.RoleNotificationInboxSheet
+import com.example.easysport.ui.home.AppNotification
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsMotion
@@ -100,6 +103,7 @@ import com.example.easysport.ui.common.ProHeroBrush
 import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
+import com.example.easysport.ui.common.ProductThumbnail
 import com.example.easysport.ui.common.ProTopBar
 import com.example.easysport.ui.common.ProWeekDayStrip
 import com.example.easysport.ui.common.StaffOwnerProfileDialog
@@ -122,7 +126,7 @@ import java.time.temporal.TemporalAdjusters
 
 private enum class StaffTab(val label: String, val labelEn: String, val title: String, val titleEn: String, val icon: ImageVector) {
     HOME("Trang chủ", "Home", "Trang chủ Nhân viên", "Staff Dashboard", Icons.Rounded.Home),
-    PITCHES("Sơ đồ sân", "Courts", "Sơ đồ sân", "Court Map", Icons.Outlined.SportsSoccer),
+    PITCHES("Tình trạng sân", "Courts", "Tình trạng sân", "Court Status", Icons.Outlined.SportsSoccer),
     BOOKINGS("Đơn đặt", "Bookings", "Đơn đặt sân", "Bookings", Icons.AutoMirrored.Outlined.ReceiptLong),
     POS("Quầy POS", "POS", "Quầy dịch vụ POS", "POS Counter", Icons.Outlined.LocalDrink),
     INVENTORY("Kho hàng", "Inventory", "Quản lý kho chi nhánh", "Branch Inventory", Icons.Rounded.Inventory2),
@@ -154,6 +158,10 @@ fun StaffDashboardScreen(
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(false) }
+    var staffNotifications by remember { mutableStateOf<List<AppNotification>>(emptyList()) }
+    var unreadNotifCount by remember { mutableIntStateOf(0) }
+    var isLoadingNotifs by remember { mutableStateOf(false) }
     var showWalkInSheet by remember { mutableStateOf(false) }
     var walkInPreselectedCourt by remember { mutableStateOf<Court?>(null) }
     var walkInPreselectedField by remember { mutableStateOf<String?>(null) }
@@ -182,6 +190,7 @@ fun StaffDashboardScreen(
             StaffOwnerApiClient.getStaffInventory().onSuccess { inventoryItems = it }
             StaffOwnerApiClient.getStaffInventoryTransactions().onSuccess { inventoryTransactions = it }
             runCatching { StaffOwnerApiClient.getStaffTournaments() }.onSuccess { staffTournaments = it }
+            NetworkNotificationRepository.getUnreadCount().onSuccess { unreadNotifCount = it }
             isRefreshing = false
         }
     }
@@ -233,6 +242,18 @@ fun StaffDashboardScreen(
                     { currentTab = StaffTab.HOME }
                 } else null,
                 onProfileClick = { showProfileDialog = true },
+                unreadNotificationCount = unreadNotifCount,
+                onNotificationsClick = {
+                    showNotificationsSheet = true
+                    scope.launch {
+                        isLoadingNotifs = true
+                        NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                            staffNotifications = list
+                            unreadNotifCount = list.count { !it.isRead }
+                        }
+                        isLoadingNotifs = false
+                    }
+                },
             )
         },
         bottomBar = {
@@ -589,6 +610,41 @@ fun StaffDashboardScreen(
         }
     }
 
+    if (showNotificationsSheet) {
+        RoleNotificationInboxSheet(
+            title = "Thông báo Nhân viên",
+            notifications = staffNotifications,
+            isLoading = isLoadingNotifs,
+            onRefresh = {
+                scope.launch {
+                    isLoadingNotifs = true
+                    NetworkNotificationRepository.getNotifications().onSuccess { list ->
+                        staffNotifications = list
+                        unreadNotifCount = list.count { !it.isRead }
+                    }
+                    isLoadingNotifs = false
+                }
+            },
+            onMarkRead = { id ->
+                scope.launch {
+                    NetworkNotificationRepository.markRead(id).onSuccess {
+                        staffNotifications = staffNotifications.map { if (it.id == id) it.copy(isRead = true) else it }
+                        unreadNotifCount = staffNotifications.count { !it.isRead }
+                    }
+                }
+            },
+            onMarkAllRead = {
+                scope.launch {
+                    NetworkNotificationRepository.markAllRead().onSuccess {
+                        staffNotifications = staffNotifications.map { it.copy(isRead = true) }
+                        unreadNotifCount = 0
+                    }
+                }
+            },
+            onDismiss = { showNotificationsSheet = false },
+        )
+    }
+
     if (showLogoutConfirm) {
         AlertDialog(
             onDismissRequest = { showLogoutConfirm = false },
@@ -608,7 +664,7 @@ fun StaffDashboardScreen(
     }
 
     if (showWalkInSheet) {
-        WalkInBottomSheet(
+        ProWalkInBottomSheet(
             courts = courts,
             assignedCourt = assignedCourt,
             initialCourt = walkInPreselectedCourt,
@@ -832,7 +888,7 @@ private fun StaffHomeHub(
 
     val menuOptions = listOf(
         StaffMenuOption(
-            title = tr("Sơ đồ sân", "Court Map"),
+            title = tr("Tình trạng sân", "Court Status"),
             subtitle = tr("$activePlayingCount sân đang đá · Nhận & trả sân", "$activePlayingCount live · Check-in/out"),
             icon = Icons.Outlined.SportsSoccer,
             iconColor = ProColors.Emerald,
@@ -1391,7 +1447,7 @@ private fun StaffPitchesTab(
         if (!showAllBranches && assignedCourt != null && assignedCourt.fields.isNotEmpty()) {
             item {
                 ProSectionHeader(
-                    title = "Sơ đồ sân · ${assignedCourt.name}",
+                    title = "Tình trạng sân · ${assignedCourt.name}",
                     actionText = "+ Thuê nhanh",
                     onAction = { onWalkInClick(assignedCourt, null) }
                 )
@@ -1805,6 +1861,49 @@ private fun StaffBookingsTab(
             }
         }
         Spacer(Modifier.height(10.dp))
+        // Compact 4-pill Live Booking Summary (tappable quick filters)
+        val waitCnt = remember(bookings) { bookings.count { it.status in listOf("PAID", "DEPOSIT_PAID", "PENDING") } }
+        val actCnt = remember(bookings) { bookings.count { it.status == "CHECKED_IN" } }
+        val doneCnt = remember(bookings) { bookings.count { it.status == "COMPLETED" } }
+        val cancCnt = remember(bookings) { bookings.count { it.status == "CANCELLED" } }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                Triple("WAITING", "Chờ nhận", waitCnt to ProColors.Amber),
+                Triple("ACTIVE", "Đang đá", actCnt to ProColors.Emerald),
+                Triple("DONE", "Hoàn tất", doneCnt to ProColors.Primary),
+                Triple("CANCELLED", "Đã hủy", cancCnt to ProColors.Rose),
+            ).forEach { (key, label, pair) ->
+                val (cnt, color) = pair
+                val active = filter == key
+                Surface(
+                    onClick = { filter = if (active) "ALL" else key },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) color else Color.White,
+                    border = BorderStroke(1.dp, if (active) color else ProColors.Border),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            "$cnt",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (active) Color.White else color,
+                        )
+                        Text(
+                            label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (active) Color.White.copy(alpha = 0.9f) else ProColors.SubInk,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -2145,6 +2244,8 @@ private fun StaffPosTab(
                                 unit = item.unit,
                                 lowStock = item.lowStock,
                                 count = qty,
+                                imageUrl = item.imageUrl,
+                                category = item.category,
                                 icon = icon,
                                 tint = tint,
                                 bg = bg,
@@ -2257,6 +2358,8 @@ private fun PosGridCard(
     unit: String,
     lowStock: Boolean,
     count: Int,
+    imageUrl: String = "",
+    category: String = "DRINK",
     icon: ImageVector,
     tint: Color,
     bg: Color,
@@ -2281,11 +2384,20 @@ private fun PosGridCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(bg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+                if (imageUrl.isNotBlank()) {
+                    ProductThumbnail(
+                        imageUrl = imageUrl,
+                        category = category,
+                        size = 46.dp,
+                        cornerRadius = 10.dp,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(bg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    }
                 }
                 if (count > 0) {
                     Surface(color = ProColors.Primary, shape = CircleShape) {

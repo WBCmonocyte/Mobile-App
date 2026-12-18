@@ -29,6 +29,7 @@ import com.example.easysport.data.model.InventoryTransactionModel
 import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.ProStatusDotPill
+import com.example.easysport.ui.common.ProductThumbnail
 import com.example.easysport.ui.common.vnd
 
 @Composable
@@ -311,9 +312,14 @@ private fun StaffInventoryItemCard(
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                ProductThumbnail(
+                    imageUrl = item.imageUrl,
+                    category = item.category,
+                    size = 50.dp,
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         item.name,

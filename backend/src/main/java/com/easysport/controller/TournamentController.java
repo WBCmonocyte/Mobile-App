@@ -43,6 +43,9 @@ public class TournamentController {
     @Autowired(required = false)
     private WalletService walletService;
 
+    @Autowired(required = false)
+    private com.easysport.service.NotificationService notificationService;
+
     public TournamentController(TournamentRepository tournamentRepository, Clock clock) {
         this.tournamentRepository = tournamentRepository;
         this.clock = clock;
@@ -202,6 +205,27 @@ public class TournamentController {
         );
         team.setCaptainUserId(user.getId());
         tournamentTeamRepository.save(team);
+
+        if (notificationService != null) {
+            notificationService.createNotification(
+                    user.getId(),
+                    "TOURNAMENT_REGISTERED",
+                    "Đăng ký giải đấu thành công",
+                    "Đội " + teamName + " đã ghi danh giải " + t.getTitle() + (feePaid && entryFee > 0 ? " (Đã thanh toán Ví)." : "."),
+                    null,
+                    "tour_reg_user_" + t.getId() + "_" + user.getId()
+            );
+            if (t.getCourt() != null && t.getCourt().getOwnerId() != null && !t.getCourt().getOwnerId().isBlank()) {
+                notificationService.createNotification(
+                        t.getCourt().getOwnerId(),
+                        "TOURNAMENT_TEAM_REGISTERED",
+                        "Đội mới đăng ký giải đấu",
+                        "Đội " + teamName + " (" + captainName + ") vừa đăng ký giải " + t.getTitle() + ".",
+                        null,
+                        "tour_reg_owner_" + team.getId()
+                );
+            }
+        }
 
         String successMsg = feePaid && entryFee > 0
                 ? "Đăng ký đội " + teamName + " và thanh toán lệ phí bằng Ví thành công!"

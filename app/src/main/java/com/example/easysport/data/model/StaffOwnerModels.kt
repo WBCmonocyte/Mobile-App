@@ -268,6 +268,7 @@ data class InventoryItemModel(
     val sku: String = "",
     val barcode: String = "",
     val supplierName: String = "",
+    val imageUrl: String = "",
     val updatedAt: String = "",
 )
 
