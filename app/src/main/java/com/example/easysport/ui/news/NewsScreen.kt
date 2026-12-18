@@ -31,14 +31,18 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.easysport.data.model.NewsItem
+import com.example.easysport.data.model.OwnerTournamentItem
 import com.example.easysport.data.model.TournamentItem
+import com.example.easysport.data.remote.StaffOwnerApiClient
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsCardShape
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
+import com.example.easysport.ui.common.ProColors
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
+import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -50,8 +54,41 @@ fun NewsScreen(
     viewModel: NewsViewModel = viewModel(),
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val newsState by viewModel.newsState.collectAsStateWithLifecycle()
-    val tournamentsState by viewModel.tournamentsState.collectAsStateWithLifecycle()
+
+    var publicTournaments by remember { mutableStateOf<List<OwnerTournamentItem>>(emptyList()) }
+    var isLoadingTournaments by remember { mutableStateOf(true) }
+    var tournamentError by remember { mutableStateOf<String?>(null) }
+    var tournamentFilter by remember { mutableStateOf("ALL") } // ALL | ONGOING | UPCOMING | MINE
+    var detailTournamentId by remember { mutableStateOf<String?>(null) }
+    var registerTarget by remember { mutableStateOf<OwnerTournamentItem?>(null) }
+    var isSubmittingReg by remember { mutableStateOf(false) }
+    var regError by remember { mutableStateOf<String?>(null) }
+
+    fun loadPublicTournaments() {
+        scope.launch {
+            isLoadingTournaments = true
+            tournamentError = null
+            runCatching { StaffOwnerApiClient.getPublicTournaments() }
+                .onSuccess { publicTournaments = it }
+                .onFailure { tournamentError = it.message ?: "Không thể tải danh sách giải đấu." }
+            isLoadingTournaments = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadPublicTournaments()
+    }
+
+    val filteredTournaments = remember(publicTournaments, tournamentFilter) {
+        when (tournamentFilter) {
+            "ONGOING" -> publicTournaments.filter { it.status.equals("ONGOING", ignoreCase = true) }
+            "UPCOMING" -> publicTournaments.filter { it.status.equals("UPCOMING", ignoreCase = true) }
+            "MINE" -> publicTournaments.filter { it.registeredByMe }
+            else -> publicTournaments
+        }
+    }
 
     val openBrowser: (String) -> Unit = { url ->
         try {
@@ -69,7 +106,10 @@ fun NewsScreen(
                 title = tr("Tin nổi bật", "Featured News"),
                 onBack = null,
                 trailing = {
-                    IconButton(onClick = { viewModel.loadData() }) {
+                    IconButton(onClick = {
+                        viewModel.loadData()
+                        loadPublicTournaments()
+                    }) {
                         Icon(
                             Icons.Outlined.Refresh,
                             contentDescription = tr("Làm mới", "Refresh"),
@@ -91,23 +131,57 @@ fun NewsScreen(
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             // =================================================================
-            // 1. MỤC GIẢI ĐẤU SẮP TỚI
+            // 1. MỤC GIẢI ĐẤU (ĐĂNG KÝ, BXH, NHÁNH PLAYOFFS & LỊCH ĐẤU)
             // =================================================================
             item {
                 SectionHeader(
-                    title = tr("Giải đấu sắp tới", "Upcoming tournaments"),
+                    title = tr("Giải đấu EasySport", "EasySport Tournaments"),
                     icon = Icons.Outlined.EmojiEvents,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
                 )
             }
 
             item {
-                when (val state = tournamentsState) {
-                    is TournamentUiState.Loading -> {
+                val myCount = remember(publicTournaments) { publicTournaments.count { it.registeredByMe } }
+                val filters = listOf(
+                    "ALL" to "Tất cả (${publicTournaments.size})",
+                    "ONGOING" to "Đang diễn ra",
+                    "UPCOMING" to "Mở đăng ký",
+                    "MINE" to "Của tôi ($myCount)",
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 12.dp),
+                ) {
+                    items(filters) { (key, label) ->
+                        val active = tournamentFilter == key
+                        FilterChip(
+                            selected = active,
+                            onClick = { tournamentFilter = key },
+                            label = {
+                                Text(
+                                    label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ProColors.Primary,
+                                selectedLabelColor = Color.White,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            item {
+                when {
+                    isLoadingTournaments && publicTournaments.isEmpty() -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(120.dp),
+                                .height(130.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             CircularProgressIndicator(
@@ -117,7 +191,37 @@ fun NewsScreen(
                         }
                     }
 
-                    is TournamentUiState.Empty -> {
+                    tournamentError != null && publicTournaments.isEmpty() -> {
+                        Surface(
+                            shape = EsCardShape,
+                            color = Color.White,
+                            border = BorderStroke(1.dp, EsColors.DangerBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = tournamentError ?: "Không thể tải giải đấu.",
+                                    color = EsColors.Danger,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { loadPublicTournaments() },
+                                    border = BorderStroke(1.dp, EsColors.Primary)
+                                ) {
+                                    Text("Thử lại", color = EsColors.Primary, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    filteredTournaments.isEmpty() -> {
                         Surface(
                             shape = EsCardShape,
                             color = Color.White,
@@ -134,57 +238,38 @@ fun NewsScreen(
                                     Icons.Outlined.EventBusy,
                                     contentDescription = null,
                                     tint = EsColors.Disabled,
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(32.dp)
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Text(
-                                    text = "Hiện chưa có giải đấu sắp tới nào.",
+                                    text = if (tournamentFilter == "MINE") {
+                                        "Bạn chưa đăng ký giải đấu nào."
+                                    } else {
+                                        "Hiện chưa có giải đấu phù hợp."
+                                    },
                                     color = EsColors.Body,
-                                    fontSize = 14.sp
+                                    fontSize = 13.5.sp
                                 )
                             }
                         }
                     }
 
-                    is TournamentUiState.Error -> {
-                        Surface(
-                            shape = EsCardShape,
-                            color = Color.White,
-                            border = BorderStroke(1.dp, EsColors.DangerBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = state.message,
-                                    color = EsColors.Danger,
-                                    fontSize = 13.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = { viewModel.loadTournaments() },
-                                    border = BorderStroke(1.dp, EsColors.Primary)
-                                ) {
-                                    Text("Thử lại giải đấu", color = EsColors.Primary, fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    is TournamentUiState.Success -> {
+                    else -> {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(state.items, key = { it.id }) { tournament ->
-                                TournamentCard(
-                                    item = tournament,
-                                    onCourtClick = { onCourtClick(tournament.courtId) }
+                            items(filteredTournaments, key = { it.id }) { tournament ->
+                                CustomerTournamentCard(
+                                    tournament = tournament,
+                                    onOpenDetail = { detailTournamentId = tournament.id },
+                                    onOpenRegister = {
+                                        regError = null
+                                        registerTarget = tournament
+                                    },
+                                    onOpenCourt = {
+                                        if (tournament.courtId.isNotBlank()) onCourtClick(tournament.courtId)
+                                    },
                                 )
                             }
                         }
@@ -291,6 +376,56 @@ fun NewsScreen(
                 }
             }
         }
+    }
+
+    val activeDetail = remember(publicTournaments, detailTournamentId) {
+        publicTournaments.firstOrNull { it.id == detailTournamentId }
+    }
+    if (activeDetail != null) {
+        CustomerTournamentDetailSheet(
+            tournament = activeDetail,
+            onDismiss = { detailTournamentId = null },
+            onOpenRegister = {
+                regError = null
+                registerTarget = activeDetail
+            },
+            onOpenCourt = {
+                detailTournamentId = null
+                if (activeDetail.courtId.isNotBlank()) onCourtClick(activeDetail.courtId)
+            },
+        )
+    }
+
+    registerTarget?.let { target ->
+        CustomerTournamentRegisterSheet(
+            tournament = target,
+            isSubmitting = isSubmittingReg,
+            errorMessage = regError,
+            onDismiss = { if (!isSubmittingReg) registerTarget = null },
+            onSubmit = { teamName, captainName, captainPhone, note, paymentMethod ->
+                scope.launch {
+                    isSubmittingReg = true
+                    regError = null
+                    runCatching {
+                        StaffOwnerApiClient.registerPublicTournament(
+                            tournamentId = target.id,
+                            teamName = teamName,
+                            captainName = captainName,
+                            captainPhone = captainPhone,
+                            note = note,
+                            paymentMethod = paymentMethod,
+                        )
+                    }.onSuccess { (msg, updated) ->
+                        publicTournaments = publicTournaments.map { if (it.id == updated.id) updated else it }
+                        registerTarget = null
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }.onFailure { err ->
+                        regError = err.message ?: "Không thể đăng ký giải đấu."
+                    }
+                    isSubmittingReg = false
+                }
+            },
+        )
     }
 }
 

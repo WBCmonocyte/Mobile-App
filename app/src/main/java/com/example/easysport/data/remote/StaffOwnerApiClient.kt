@@ -1624,6 +1624,33 @@ object StaffOwnerApiClient {
 
     // ==================== STAFF TOURNAMENTS (OPERATIONS) ====================
 
+    suspend fun getPublicTournaments(): List<OwnerTournamentItem> = withContext(Dispatchers.IO) {
+        val (code, text) = send("GET", "${baseUrl()}/api/tournaments", null)
+        val arr = extractDataArray(code, text, "Không tải được danh sách giải đấu")
+        List(arr.length()) { i -> parseTournament(arr.getJSONObject(i)) }
+    }
+
+    suspend fun registerPublicTournament(
+        tournamentId: String,
+        teamName: String,
+        captainName: String,
+        captainPhone: String,
+        note: String,
+        paymentMethod: String,
+    ): Pair<String, OwnerTournamentItem> = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("teamName", teamName)
+            put("captainName", captainName)
+            put("captainPhone", captainPhone)
+            put("note", note)
+            put("paymentMethod", paymentMethod)
+        }
+        val (code, text) = send("POST", "${baseUrl()}/api/tournaments/$tournamentId/register", payload.toString())
+        val data = extractDataObject(code, text, "Không thể đăng ký tham gia giải đấu")
+        val msg = runCatching { JSONObject(text).optString("message", "Đăng ký giải đấu thành công!") }.getOrDefault("Đăng ký giải đấu thành công!")
+        msg to parseTournament(data)
+    }
+
     suspend fun getStaffTournaments(): List<OwnerTournamentItem> = withContext(Dispatchers.IO) {
         val (code, text) = send("GET", "${baseUrl()}/api/staff/tournaments", null)
         val arr = extractDataArray(code, text, "Không tải được danh sách giải đấu")
@@ -1766,7 +1793,7 @@ object StaffOwnerApiClient {
             description = o.optString("description", ""),
             sportType = o.optString("sportType", "FOOTBALL"),
             formatType = o.optString("formatType", "KNOCKOUT"),
-            registeredTeamsCount = o.optInt("registeredTeamsCount", teams.size),
+            registeredTeamsCount = if (o.has("registeredTeamsCount")) o.optInt("registeredTeamsCount", teams.size) else o.optInt("registeredTeams", teams.size),
             paidTeamsCount = o.optInt("paidTeamsCount", 0),
             collectedFee = o.optLong("collectedFee", 0L),
             teams = teams,
@@ -1776,6 +1803,9 @@ object StaffOwnerApiClient {
             runnerUpName = o.optString("runnerUpName", ""),
             status = o.optString("status", "UPCOMING"),
             isDemo = o.optBoolean("isDemo", false),
+            registeredByMe = o.optBoolean("registeredByMe", false),
+            myTeamName = o.optString("myTeamName", ""),
+            myTeamFeePaid = o.optBoolean("myTeamFeePaid", false),
         )
     }
 

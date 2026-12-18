@@ -475,4 +475,7 @@ data class OwnerTournamentItem(
     val runnerUpName: String = "",
     val status: String = "UPCOMING", // UPCOMING, ONGOING, ENDED
     val isDemo: Boolean = false,
+    val registeredByMe: Boolean = false,
+    val myTeamName: String = "",
+    val myTeamFeePaid: Boolean = false,
 )
