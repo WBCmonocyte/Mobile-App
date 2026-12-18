@@ -1360,6 +1360,9 @@ public class OwnerController {
         if (body.get("supplierName") != null) {
             item.setSupplierName(String.valueOf(body.get("supplierName")).trim());
         }
+        if (body.get("imageUrl") != null) {
+            item.setImageUrl(String.valueOf(body.get("imageUrl")).trim());
+        }
         inventoryItemRepository.save(item);
 
         if (stockQuantity > 0) {
@@ -1418,6 +1421,9 @@ public class OwnerController {
         }
         if (body.containsKey("supplierName")) {
             item.setSupplierName(body.get("supplierName") != null ? String.valueOf(body.get("supplierName")).trim() : "");
+        }
+        if (body.containsKey("imageUrl")) {
+            item.setImageUrl(body.get("imageUrl") != null ? String.valueOf(body.get("imageUrl")).trim() : "");
         }
         item.setUpdatedAt(java.time.LocalDateTime.now(clock));
         inventoryItemRepository.save(item);
@@ -1973,8 +1979,47 @@ public class OwnerController {
         m.put("sku", item.getSku() != null ? item.getSku() : "");
         m.put("barcode", item.getBarcode() != null ? item.getBarcode() : "");
         m.put("supplierName", item.getSupplierName() != null ? item.getSupplierName() : "");
+        m.put("imageUrl", item.getImageUrl() != null ? item.getImageUrl() : "");
         m.put("updatedAt", item.getUpdatedAt() != null ? item.getUpdatedAt().toString() : "");
         return m;
+    }
+
+    @PostMapping("/uploads/image")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadOwnerImage(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Map<String, Object> body
+    ) {
+        requireOwner(authHeader);
+        String b64 = body.get("base64") != null ? String.valueOf(body.get("base64")).trim() : "";
+        if (b64.isEmpty()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Thiếu dữ liệu ảnh."));
+        }
+        int commaIdx = b64.indexOf(',');
+        if (commaIdx >= 0) {
+            b64 = b64.substring(commaIdx + 1);
+        }
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getDecoder().decode(b64);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Dữ liệu ảnh không hợp lệ."));
+        }
+        if (bytes.length == 0 || bytes.length > 3 * 1024 * 1024) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Ảnh phải có kích thước tối đa 3MB."));
+        }
+        String rawName = body.get("fileName") != null ? String.valueOf(body.get("fileName")).toLowerCase() : "product.jpg";
+        String ext = rawName.endsWith(".png") ? ".png" : (rawName.endsWith(".webp") ? ".webp" : ".jpg");
+        String fileName = "inv_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12) + ext;
+        try {
+            java.nio.file.Path dir = java.nio.file.Paths.get("uploads", "inventory").toAbsolutePath();
+            java.nio.file.Files.createDirectories(dir);
+            java.nio.file.Files.write(dir.resolve(fileName), bytes);
+        } catch (Exception ex) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Không thể lưu ảnh trên máy chủ: " + ex.getMessage()));
+        }
+        String url = "/uploads/inventory/" + fileName;
+        return ResponseEntity.ok(ApiResponse.success("Tải ảnh lên thành công", Map.of("url", url)));
     }
 
     private static Map<String, Object> toInventoryTxMap(InventoryTransaction tx) {

@@ -665,6 +665,7 @@ public class StaffController {
             m.put("sku", item.getSku() != null ? item.getSku() : "");
             m.put("barcode", item.getBarcode() != null ? item.getBarcode() : "");
             m.put("supplierName", item.getSupplierName() != null ? item.getSupplierName() : "");
+            m.put("imageUrl", item.getImageUrl() != null ? item.getImageUrl() : "");
             result.add(m);
         }
         return ResponseEntity.ok(ApiResponse.success("Kho hàng tại chi nhánh", result));
@@ -854,6 +855,7 @@ public class StaffController {
         m.put("sku", item.getSku() != null ? item.getSku() : "");
         m.put("barcode", item.getBarcode() != null ? item.getBarcode() : "");
         m.put("supplierName", item.getSupplierName() != null ? item.getSupplierName() : "");
+        m.put("imageUrl", item.getImageUrl() != null ? item.getImageUrl() : "");
         return m;
     }
 

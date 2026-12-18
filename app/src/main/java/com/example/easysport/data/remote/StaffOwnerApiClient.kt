@@ -1015,6 +1015,7 @@ object StaffOwnerApiClient {
         sku: String = "",
         barcode: String = "",
         supplierName: String = "",
+        imageUrl: String = "",
     ): Result<InventoryItemModel> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = JSONObject().apply {
@@ -1029,6 +1030,7 @@ object StaffOwnerApiClient {
                 if (sku.isNotBlank()) put("sku", sku)
                 if (barcode.isNotBlank()) put("barcode", barcode)
                 if (supplierName.isNotBlank()) put("supplierName", supplierName)
+                if (imageUrl.isNotBlank()) put("imageUrl", imageUrl)
             }
             val (code, body) = send("POST", "${baseUrl()}/api/owner/inventory", payload.toString())
             parseInventoryItem(extractDataObject(code, body, "Không thể thêm mặt hàng"))
@@ -1046,6 +1048,7 @@ object StaffOwnerApiClient {
         sku: String = "",
         barcode: String = "",
         supplierName: String = "",
+        imageUrl: String = "",
     ): Result<InventoryItemModel> = withContext(Dispatchers.IO) {
         runCatching {
             val payload = JSONObject().apply {
@@ -1058,6 +1061,7 @@ object StaffOwnerApiClient {
                 put("sku", sku)
                 put("barcode", barcode)
                 put("supplierName", supplierName)
+                put("imageUrl", imageUrl)
             }
             val (code, body) = send("PUT", "${baseUrl()}/api/owner/inventory/$id", payload.toString())
             parseInventoryItem(extractDataObject(code, body, "Không thể cập nhật mặt hàng"))
@@ -1281,8 +1285,30 @@ object StaffOwnerApiClient {
             sku = o.optString("sku", ""),
             barcode = o.optString("barcode", ""),
             supplierName = o.optString("supplierName", ""),
+            imageUrl = o.optString("imageUrl", ""),
             updatedAt = o.optString("updatedAt", ""),
         )
+    }
+
+    fun resolveMediaUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+        val base = baseUrl().trimEnd('/')
+        return if (trimmed.startsWith("/")) "$base$trimmed" else "$base/$trimmed"
+    }
+
+    suspend fun uploadOwnerImage(bytes: ByteArray, fileName: String = "product.jpg"): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            val payload = JSONObject().apply {
+                put("base64", b64)
+                put("fileName", fileName)
+            }
+            val (code, body) = send("POST", "${baseUrl()}/api/owner/uploads/image", payload.toString())
+            val data = extractDataObject(code, body, "Không thể tải ảnh lên máy chủ")
+            data.optString("url", "")
+        }
     }
 
     private fun parseInventoryTransaction(o: JSONObject): InventoryTransactionModel {

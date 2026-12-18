@@ -1,9 +1,17 @@
 package com.example.easysport.ui.owner
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalContext
+import com.example.easysport.data.remote.StaffOwnerApiClient
+import com.example.easysport.ui.common.ProductThumbnail
+import com.example.easysport.ui.common.compressPickedImage
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -352,9 +360,14 @@ internal fun OwnerInventoryTab(
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
                                     Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    ProductThumbnail(
+                                        imageUrl = item.imageUrl,
+                                        category = item.category,
+                                        size = 50.dp,
+                                    )
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             item.name,
@@ -980,8 +993,11 @@ internal fun InventoryItemFormDialog(
         sku: String,
         barcode: String,
         supplierName: String,
+        imageUrl: String,
     ) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedCourtId by remember {
         mutableStateOf(existing?.courtId ?: defaultBranchId ?: branches.firstOrNull()?.courtId ?: "court_thanh_phat")
@@ -996,8 +1012,34 @@ internal fun InventoryItemFormDialog(
     var sku by remember { mutableStateOf(existing?.sku ?: "") }
     var barcode by remember { mutableStateOf(existing?.barcode ?: "") }
     var supplierName by remember { mutableStateOf(existing?.supplierName ?: "") }
+    var imageUrl by remember { mutableStateOf(existing?.imageUrl ?: "") }
+    var isUploadingImage by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isUploadingImage = true
+                val bytes = compressPickedImage(context, uri)
+                if (bytes == null) {
+                    Toast.makeText(context, "Không thể đọc ảnh đã chọn.", Toast.LENGTH_SHORT).show()
+                } else {
+                    StaffOwnerApiClient.uploadOwnerImage(bytes, "product.jpg")
+                        .onSuccess { uploadedUrl ->
+                            imageUrl = uploadedUrl
+                            Toast.makeText(context, "Đã tải ảnh sản phẩm lên thành công", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure { err ->
+                            Toast.makeText(context, err.message ?: "Lỗi tải ảnh lên", Toast.LENGTH_LONG).show()
+                        }
+                }
+                isUploadingImage = false
+            }
+        }
+    }
 
     val imp = importPriceText.toIntOrNull() ?: 0
     val sell = sellPriceText.toIntOrNull() ?: 0
@@ -1062,6 +1104,62 @@ internal fun InventoryItemFormDialog(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("1. Thông tin sản phẩm", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ProColors.Ink)
+
+                        // Ảnh sản phẩm (chọn từ thư viện máy hoặc dán URL)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ProductThumbnail(
+                                imageUrl = imageUrl,
+                                category = category,
+                                size = 64.dp,
+                                cornerRadius = 14.dp,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        enabled = !isUploadingImage,
+                                        onClick = { imagePickerLauncher.launch("image/*") },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        if (isUploadingImage) {
+                                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                        Text(
+                                            if (isUploadingImage) "Đang tải..." else "Chọn ảnh từ máy",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    if (imageUrl.isNotBlank()) {
+                                        TextButton(
+                                            onClick = { imageUrl = "" },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        ) {
+                                            Text("Xóa ảnh", fontSize = 12.sp, color = ProColors.Rose)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "Hiển thị trên Quầy POS & Kho hàng (tối đa 3MB)",
+                                    fontSize = 11.sp,
+                                    color = ProColors.Muted,
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = imageUrl,
+                            onValueChange = { imageUrl = it },
+                            label = { Text("Hoặc dán link ảnh (tuỳ chọn)") },
+                            placeholder = { Text("https://... hoặc /uploads/...") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         if (existing == null && branches.isNotEmpty()) {
                             Text("Chi nhánh lưu kho", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = ProColors.SubInk)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1279,7 +1377,7 @@ internal fun InventoryItemFormDialog(
                         }
                         onSave(
                             selectedCourtId, name.trim(), category, unit.trim(),
-                            imp, sell, stk, minA, sku.trim(), barcode.trim(), supplierName.trim()
+                            imp, sell, stk, minA, sku.trim(), barcode.trim(), supplierName.trim(), imageUrl.trim()
                         )
                     },
                     modifier = Modifier.weight(0.65f).height(46.dp),

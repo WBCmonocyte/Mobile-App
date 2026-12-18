@@ -1173,15 +1173,15 @@ fun OwnerDashboardScreen(
                 showInventoryForm = false
                 editingInventoryItem = null
             },
-            onSave = { courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup ->
+            onSave = { courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup, imgUrl ->
                 val editing = editingInventoryItem
                 showInventoryForm = false
                 editingInventoryItem = null
                 scope.launch {
                     val res = if (editing == null) {
-                        StaffOwnerApiClient.createInventoryItem(courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup)
+                        StaffOwnerApiClient.createInventoryItem(courtId, name, category, unit, imp, sell, stk, minA, sku, barcode, sup, imgUrl)
                     } else {
-                        StaffOwnerApiClient.updateInventoryItem(editing.id, name, category, unit, imp, sell, minA, sku, barcode, sup)
+                        StaffOwnerApiClient.updateInventoryItem(editing.id, name, category, unit, imp, sell, minA, sku, barcode, sup, imgUrl)
                     }
                     res.onSuccess {
                         Toast.makeText(context, if (editing == null) "Đã thêm $name vào kho" else "Đã cập nhật $name", Toast.LENGTH_SHORT).show()

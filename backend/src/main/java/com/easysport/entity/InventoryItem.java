@@ -53,6 +53,9 @@ public class InventoryItem {
     @Column(name = "supplier_name", length = 150)
     private String supplierName;
 
+    @Column(name = "image_url", length = 1000)
+    private String imageUrl;
+
     @Column(nullable = false)
     private Boolean active = true;
 
@@ -116,6 +119,9 @@ public class InventoryItem {
 
     public String getSupplierName() { return supplierName; }
     public void setSupplierName(String supplierName) { this.supplierName = supplierName; }
+
+    public String getImageUrl() { return imageUrl; }
+    public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
 
     public Boolean getActive() { return active; }
     public void setActive(Boolean active) { this.active = active; }
