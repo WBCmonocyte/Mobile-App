@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -417,7 +418,7 @@ private fun StaffInventoryItemCard(
                     border = BorderStroke(1.dp, ProColors.Border),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.FactCheck, contentDescription = null, tint = ProColors.SubInk, modifier = Modifier.size(15.dp))
+                    Icon(Icons.AutoMirrored.Rounded.FactCheck, contentDescription = null, tint = ProColors.SubInk, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Kiểm / Hủy", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = ProColors.Ink)
                 }

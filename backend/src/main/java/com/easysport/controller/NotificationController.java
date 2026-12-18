@@ -3,7 +3,6 @@ package com.easysport.controller;
 import com.easysport.dto.ApiResponse;
 import com.easysport.dto.NotificationDto;
 import com.easysport.entity.User;
-import com.easysport.entity.UserNotification;
 import com.easysport.service.AuthService;
 import com.easysport.service.NotificationService;
 import org.springframework.http.HttpStatus;

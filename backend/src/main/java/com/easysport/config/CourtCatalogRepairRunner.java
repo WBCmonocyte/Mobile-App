@@ -167,11 +167,12 @@ public class CourtCatalogRepairRunner implements CommandLineRunner {
                 else court.setImageResName("court_thanh_phat");
                 courtUpdated = true;
             }
-            if (court.getRating() == null || court.getRating() <= 0.0) {
-                court.setRating(4.8);
+            if (court.getRating() == null || court.getRating() < 0.0) {
+                court.setRating(0.0);
                 courtUpdated = true;
             }
-            if (court.getIndoor() == null) {
+            // Imported Hanoi venues have no verified roof information.
+            if (court.getIndoor() == null && !court.getId().startsWith("hn_l_")) {
                 court.setIndoor(sportLower.contains("cầu lông") || sportLower.contains("pickleball"));
                 courtUpdated = true;
             }

@@ -9,7 +9,6 @@ import com.easysport.dto.SlotConflictException;
 import com.easysport.dto.StartCheckoutRequest;
 import com.easysport.dto.StartCheckoutResponse;
 import com.easysport.entity.Booking;
-import com.easysport.entity.Court;
 import com.easysport.entity.CourtHold;
 import com.easysport.entity.Payment;
 import com.easysport.entity.User;

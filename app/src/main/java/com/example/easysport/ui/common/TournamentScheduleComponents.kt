@@ -19,7 +19,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Remove
@@ -43,7 +42,6 @@ import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.OwnerTournamentItem
 import com.example.easysport.data.model.TournamentMatchItem
 import com.example.easysport.ui.staff.EmptyStateCard
-import kotlin.math.abs
 
 private fun computeTeamForm(teamId: String, matches: List<TournamentMatchItem>): List<String> {
     if (teamId.isBlank()) return emptyList()
@@ -532,7 +530,7 @@ fun TournamentMatchesContent(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (showDrawButton && onGenerateSchedule != null) {
+                    if (showDrawButton) {
                         Button(
                             onClick = {
                                 if (tournament.matches.isEmpty()) onGenerateSchedule() else confirmRegenerate = true
@@ -552,7 +550,7 @@ fun TournamentMatchesContent(
                             )
                         }
                     }
-                    if (showPlayoffsButton && onAdvanceKnockout != null) {
+                    if (showPlayoffsButton) {
                         OutlinedButton(
                             onClick = {
                                 if (!hasKnockoutMatches) onAdvanceKnockout() else confirmAdvanceKnockout = true
@@ -1523,19 +1521,6 @@ private fun MatchStatBarRow(
                     .background(ProColors.Emerald),
             )
         }
-    }
-}
-
-@Composable
-private fun MatchStatCompareRow(label: String, leftVal: String, rightVal: String) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(leftVal, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Primary, modifier = Modifier.width(64.dp), textAlign = TextAlign.Start)
-        Text(label, fontSize = 12.sp, color = ProColors.SubInk, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        Text(rightVal, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ProColors.Primary, modifier = Modifier.width(64.dp), textAlign = TextAlign.End)
     }
 }
 

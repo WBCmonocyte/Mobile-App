@@ -1,6 +1,5 @@
 package com.example.easysport.data.remote
 
-import android.net.Uri
 import com.example.easysport.data.model.Booking
 import com.example.easysport.data.model.BookingRequest
 import com.example.easysport.data.model.Court
@@ -53,32 +52,6 @@ data class CourtAvailabilitySlot(
     val slot: String,
     val status: String,
     val expiresAt: String?
-)
-
-data class CreateBookingResponse(
-    val id: String,
-    val courtId: String,
-    val courtName: String,
-    val fieldDetail: String,
-    val timeRange: String,
-    val dateLabel: String,
-    val totalPrice: Int,
-    val depositAmount: Int,
-    val remainingAmount: Int,
-    val paymentMethod: PaymentMethod,
-    val status: PaymentStatus,
-    val address: String,
-    val holdExpiresAt: String?,
-    val customerName: String,
-    val phone: String,
-)
-
-data class InitiatePaymentResponse(
-    val checkoutUrl: String,
-    val checkoutToken: String,
-    val orderInvoiceNumber: String,
-    val amount: Int,
-    val expiresAt: String?,
 )
 
 data class BookingStatusResponse(

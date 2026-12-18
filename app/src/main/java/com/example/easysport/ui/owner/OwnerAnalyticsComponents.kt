@@ -127,28 +127,6 @@ internal fun OwnerAnalyticsScreen(
         else -> "Tất cả thời gian"
     }
 
-    val today = remember { LocalDate.now() }
-    val periodSubLabel = remember(selectedPeriod, customStartDate, customEndDate) {
-        when (selectedPeriod) {
-            "TODAY" -> today.format(fullFmt)
-            "WEEK" -> {
-                val ws = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                "${ws.format(shortFmt)} – ${ws.plusDays(6).format(fullFmt)}"
-            }
-            "MONTH" -> {
-                val ms = today.withDayOfMonth(1)
-                val me = today.withDayOfMonth(today.lengthOfMonth())
-                "${ms.format(shortFmt)} – ${me.format(fullFmt)}"
-            }
-            "CUSTOM" -> {
-                val s = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                val e = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-                if (s != null && e != null) "${s.format(fullFmt)} – ${e.format(fullFmt)}" else customRangeLabel
-            }
-            else -> "Toàn bộ lịch sử giao dịch"
-        }
-    }
-
     val peakHour = remember(overview.hourlyStats) {
         overview.hourlyStats.maxByOrNull { it.revenue }?.takeIf { it.revenue > 0L }
     }

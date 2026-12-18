@@ -1,26 +1,80 @@
 package com.example.easysport.ui.common
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
+import androidx.annotation.DrawableRes
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SportsTennis
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.vectorResource
+import com.example.easysport.R
 
-object SportIcons {
-    val Badminton = ImageVector.Builder("Cầu lông", 24.dp, 24.dp, 24f, 24f).apply {
-        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f) {
-            moveTo(5f, 3f); lineTo(19f, 3f); lineTo(15f, 16f); lineTo(9f, 16f); close()
-            moveTo(9f, 16f); lineTo(9f, 18f); curveTo(9f, 22f, 15f, 22f, 15f, 18f); lineTo(15f, 16f)
-            moveTo(9f, 3f); lineTo(11f, 16f); moveTo(15f, 3f); lineTo(13f, 16f)
-            moveTo(7f, 9f); lineTo(17f, 9f)
+internal enum class MarkerSportKind(@DrawableRes val icon: Int, val color: Int) {
+    FOOTBALL(R.drawable.ic_sport_football, 0xFF047857.toInt()),
+    BADMINTON(R.drawable.ic_sport_badminton, 0xFF0369A1.toInt()),
+    PICKLEBALL(R.drawable.ic_sport_pickleball, 0xFFB45309.toInt()),
+    OTHER_BALL(0, 0xFF1D4ED8.toInt()),
+}
+
+internal fun resolveMarkerSportKind(sportType: String?): MarkerSportKind {
+    val normalized = java.text.Normalizer
+        .normalize(sportType.orEmpty().trim().lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+        .replace('đ', 'd')
+    return when {
+        normalized.contains("bong da") || normalized.contains("football") || normalized.contains("soccer") ->
+            MarkerSportKind.FOOTBALL
+        normalized.contains("cau long") || normalized.contains("badminton") ->
+            MarkerSportKind.BADMINTON
+        normalized.contains("pickleball") || normalized.contains("pickle") ->
+            MarkerSportKind.PICKLEBALL
+        else -> MarkerSportKind.OTHER_BALL
+    }
+}
+
+@Composable
+internal fun sportIcon(sport: String?): ImageVector {
+    val kind = remember(sport) { resolveMarkerSportKind(sport) }
+    return if (kind.icon == 0) Icons.Outlined.SportsTennis else ImageVector.vectorResource(kind.icon)
+}
+
+internal fun MarkerSportKind.drawOn(context: Context, canvas: Canvas, x: Float, y: Float, size: Float) {
+    if (icon == 0) {
+        canvas.drawCircle(x, y, size / 4, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
+        return
+    }
+    val r = size / 2
+    context.getDrawable(icon)?.mutate()?.apply {
+        setTint(android.graphics.Color.WHITE)
+        setBounds((x - r).toInt(), (y - r).toInt(), (x + r).toInt(), (y + r).toInt())
+        draw(canvas)
+    }
+}
+
+// Share bitmaps across venues, keeping separate drawable bounds per marker.
+internal class SportPins(private val context: Context) {
+    private val cache = mutableMapOf<Pair<MarkerSportKind, Boolean>, Bitmap>()
+
+    fun marker(sport: String?, selected: Boolean): BitmapDrawable {
+        val kind = resolveMarkerSportKind(sport)
+        val bitmap = cache.getOrPut(kind to selected) {
+            val size = ((if (selected) 42 else 31) * context.resources.displayMetrics.density).toInt()
+            Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+                val canvas = Canvas(it)
+                val mid = size / 2f
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawCircle(mid, mid, mid, paint)
+                paint.color = kind.color
+                canvas.drawCircle(mid, mid, mid * 0.88f, paint)
+                kind.drawOn(context, canvas, mid, mid, size * 0.68f)
+            }
         }
-    }.build()
-    val Pickleball = ImageVector.Builder("Pickleball", 24.dp, 24.dp, 24f, 24f).apply {
-        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f) {
-            moveTo(7f, 2f); lineTo(14f, 2f); quadTo(18f, 2f, 18f, 6f); lineTo(18f, 11f)
-            quadTo(18f, 15f, 13f, 16f); lineTo(13f, 22f); lineTo(9f, 22f); lineTo(9f, 16f)
-            quadTo(4f, 15f, 4f, 11f); lineTo(4f, 6f); quadTo(4f, 2f, 7f, 2f); close()
-            moveTo(8f, 6f); lineTo(14f, 6f); moveTo(8f, 10f); lineTo(14f, 10f)
-        }
-    }.build()
+        return BitmapDrawable(context.resources, bitmap)
+    }
 }

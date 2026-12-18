@@ -20,7 +20,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.SportsSoccer
+import com.example.easysport.ui.common.sportIcon
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -45,10 +45,10 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 private fun staffSportLabel(code: String): String = when (code.uppercase()) {
-    "FOOTBALL" -> "⚽ Bóng đá"
-    "BADMINTON" -> "🏸 Cầu lông"
-    "PICKLEBALL" -> "🏓 Pickleball"
-    "TENNIS" -> "🎾 Tennis"
+    "FOOTBALL" -> "Bóng đá"
+    "BADMINTON" -> "Cầu lông"
+    "PICKLEBALL" -> "Pickleball"
+    "TENNIS" -> "Tennis"
     else -> "🏆 Thể thao"
 }
 
@@ -195,7 +195,7 @@ fun StaffTournamentsTab(
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.SportsSoccer, contentDescription = null, tint = ProColors.Muted, modifier = Modifier.size(15.dp))
+                                Icon(sportIcon(t.sportType), contentDescription = null, tint = ProColors.Muted, modifier = Modifier.size(15.dp))
                                 Text("Thể thức: ${staffFormatLabel(t.formatType)}", fontSize = 12.sp, color = ProColors.SubInk)
                             }
                         }

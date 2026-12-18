@@ -142,13 +142,6 @@ object RecurringApiClient {
         }
     }
 
-    suspend fun getPackageDetail(packageId: String): Result<RecurringPackageDetail> = withContext(Dispatchers.IO) {
-        runCatching {
-            val (code, body) = send("GET", "${PaymentApiClient.baseUrl}/api/recurring-packages/$packageId", null)
-            parsePackageDetail(extractData(code, body, "Không tải được chi tiết gói lịch cố định"))
-        }
-    }
-
     suspend fun previewSessionAction(sessionId: String, reasonType: String): Result<CancelPreviewResult> =
         withContext(Dispatchers.IO) {
             runCatching {

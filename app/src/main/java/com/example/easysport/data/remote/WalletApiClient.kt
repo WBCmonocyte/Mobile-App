@@ -32,17 +32,6 @@ object WalletApiClient {
         }
     }
 
-    suspend fun getTransactions(): Result<List<WalletTransactionItem>> = withContext(Dispatchers.IO) {
-        runCatching {
-            val (code, body) = sendGet("${PaymentApiClient.baseUrl}/api/wallet/transactions")
-            if (code !in 200..299) {
-                throw IllegalStateException(parseError(body, "Không tải được lịch sử Ví (HTTP $code)"))
-            }
-            val arr = JSONObject(body).optJSONArray("data") ?: JSONArray()
-            parseTransactions(arr)
-        }
-    }
-
     private fun parseTransactions(arr: JSONArray): List<WalletTransactionItem> {
         val list = ArrayList<WalletTransactionItem>(arr.length())
         for (i in 0 until arr.length()) {

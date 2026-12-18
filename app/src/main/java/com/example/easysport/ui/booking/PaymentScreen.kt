@@ -1,12 +1,9 @@
 package com.example.easysport.ui.booking
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -38,7 +35,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.easysport.data.model.*
 import com.example.easysport.data.remote.PaymentApiClient
@@ -970,7 +966,6 @@ private fun StatusCard(
     }
 
     val animatedBg by animateColorAsState(bgColor, animationSpec = tween(260), label = "statusBg")
-    val animatedFg by animateColorAsState(fgColor, animationSpec = tween(260), label = "statusFg")
 
     Card(
         modifier = Modifier.fillMaxWidth(),

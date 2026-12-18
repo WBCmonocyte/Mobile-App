@@ -6,7 +6,6 @@ import com.easysport.entity.Court;
 import com.easysport.entity.CourtHold;
 import com.easysport.entity.CourtHoldSlot;
 import com.easysport.entity.Payment;
-import com.easysport.entity.RecurringPackage;
 import com.easysport.entity.RecurringSession;
 import com.easysport.repository.BookingRepository;
 import com.easysport.repository.CourtHoldRepository;
@@ -26,7 +25,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @Service

@@ -1,5 +1,11 @@
 package com.example.easysport.ui.map
 
+import com.example.easysport.ui.common.MarkerSportKind
+import com.example.easysport.ui.common.resolveMarkerSportKind
+import com.example.easysport.ui.common.drawOn
+import com.example.easysport.ui.common.SportPins
+import com.example.easysport.ui.common.sportIcon
+import com.example.easysport.ui.common.CourtImage
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -19,11 +25,7 @@ import org.osmdroid.views.overlay.Marker as OsmMarker
 import java.io.File
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,12 +37,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GpsFixed
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,10 +49,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.easysport.data.model.Court
 import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.data.repository.SampleData
 import com.example.easysport.location.LocationHelper
@@ -73,7 +69,6 @@ import com.example.easysport.ui.common.oneDecimal
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
 import com.example.easysport.util.CourtDistanceConstants
-import com.example.easysport.util.CourtDistanceUtils
 import com.example.easysport.util.CourtWithDistance
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -566,15 +561,12 @@ private fun SportFilterChips(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isSelected) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
+                    Icon(
+                        sportIcon(sport), null,
+                        tint = if (isSelected) Color.White else Color(0xFF334155),
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = LanguageStore.sportLabel(sport, LocalAppLanguage.current),
                         color = if (isSelected) Color.White else Color(0xFF334155),
@@ -611,14 +603,7 @@ private fun CourtMapPreviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
-                    painter = painterResource(court.imageRes),
-                    contentDescription = court.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                )
+                CourtImage(court.sportType, Modifier.size(76.dp), corner = 12.dp)
 
                 Spacer(Modifier.width(14.dp))
 
@@ -633,7 +618,7 @@ private fun CourtMapPreviewCard(
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
+                        if (court.reviewCount > 0) Icon(
                             imageVector = Icons.Rounded.Star,
                             contentDescription = null,
                             tint = EsColors.Star,
@@ -642,7 +627,7 @@ private fun CourtMapPreviewCard(
                         Spacer(Modifier.width(3.dp))
                         val distanceText = item.distanceKm?.let { " · ${item.formattedDistance}" } ?: ""
                         Text(
-                            text = "${court.rating.oneDecimal()} (${court.reviewCount})$distanceText",
+                            text = if (court.reviewCount > 0) "${court.rating.oneDecimal()} (${court.reviewCount})$distanceText" else item.formattedDistance,
                             color = Color(0xFF475569),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -650,7 +635,7 @@ private fun CourtMapPreviewCard(
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = "${court.sportType} · ${if (court.indoor) "Trong nhà" else "Ngoài trời"}",
+                        text = if (court.id.startsWith("hn_l_")) court.sportType else "${court.sportType} · ${if (court.indoor) "Trong nhà" else "Ngoài trời"}",
                         color = Color(0xFF64748B),
                         fontSize = 13.sp
                     )
@@ -796,32 +781,9 @@ private fun MapPreview() {
     MapScreen()
 }
 
-internal enum class MarkerSportKind {
-    FOOTBALL,
-    BADMINTON,
-    PICKLEBALL,
-    OTHER_BALL,
-}
-
-internal fun resolveMarkerSportKind(sportType: String?): MarkerSportKind {
-    val normalized = java.text.Normalizer
-        .normalize(sportType.orEmpty().trim().lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-        .replace('đ', 'd')
-    return when {
-        normalized.contains("bong da") || normalized.contains("football") || normalized.contains("soccer") ->
-            MarkerSportKind.FOOTBALL
-        normalized.contains("cau long") || normalized.contains("badminton") ->
-            MarkerSportKind.BADMINTON
-        normalized.contains("pickleball") || normalized.contains("pickle") ->
-            MarkerSportKind.PICKLEBALL
-        else -> MarkerSportKind.OTHER_BALL
-    }
-}
-
 /**
  * Tạo BitmapDescriptor hình giọt nước cho ghim sân:
- * - Giữ nguyên ghim màu xanh #3B82C4 (thường) và #1D4E89 (đang chọn), viền trắng 2.5dp
+ * - Màu theo môn (thường) và #1D4E89 (đang chọn), viền trắng 2.5dp
  * - Biểu tượng trắng theo môn thể thao: quả bóng (Bóng đá), quả cầu lông (Cầu lông), vợt (Pickleball)
  * - Neo tại chóp dưới (0.5f, 1.0f)
  */
@@ -872,8 +834,8 @@ internal fun createCourtMarkerBitmap(
         }
         canvas.drawCircle(tipX, tipY - 1f, 3f * density, shadowPaint)
 
-        // Tô màu thân ghim: #1D4E89 khi chọn, #3B82C4 khi thường
-        val fillColor = if (isSelected) 0xFF1D4E89.toInt() else 0xFF3B82C4.toInt()
+        // Màu đậm cho sân đang chọn
+        val fillColor = if (isSelected) 0xFF1D4E89.toInt() else sportKind.color
         val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = fillColor
             style = android.graphics.Paint.Style.FILL
@@ -890,121 +852,7 @@ internal fun createCourtMarkerBitmap(
         }
         canvas.drawPath(path, strokePaint)
 
-        val whiteStroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            style = android.graphics.Paint.Style.STROKE
-            this.strokeWidth = 1.6f * density
-            strokeCap = android.graphics.Paint.Cap.ROUND
-            strokeJoin = android.graphics.Paint.Join.ROUND
-        }
-        val whiteFill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            style = android.graphics.Paint.Style.FILL
-        }
-
-        when (sportKind) {
-            MarkerSportKind.FOOTBALL -> {
-                // Quả bóng đá: viền tròn + ngũ giác đặc ở tâm + 5 rãnh nối ra ngoài
-                val iconRadius = radius * 0.48f
-                canvas.drawCircle(centerX, centerY, iconRadius, whiteStroke)
-
-                val pentR = iconRadius * 0.36f
-                val pentPath = android.graphics.Path()
-                val seamPaint = android.graphics.Paint(whiteStroke).apply {
-                    this.strokeWidth = 1.15f * density
-                }
-                for (i in 0 until 5) {
-                    val angle = Math.toRadians((-90 + i * 72).toDouble())
-                    val px = centerX + (pentR * kotlin.math.cos(angle)).toFloat()
-                    val py = centerY + (pentR * kotlin.math.sin(angle)).toFloat()
-                    if (i == 0) pentPath.moveTo(px, py) else pentPath.lineTo(px, py)
-                    val outerX = centerX + (iconRadius * 0.96f * kotlin.math.cos(angle)).toFloat()
-                    val outerY = centerY + (iconRadius * 0.96f * kotlin.math.sin(angle)).toFloat()
-                    canvas.drawLine(px, py, outerX, outerY, seamPaint)
-                }
-                pentPath.close()
-                canvas.drawPath(pentPath, whiteFill)
-            }
-
-            MarkerSportKind.BADMINTON -> {
-                // Quả cầu lông (theo hình SportIcons.Badminton): đế cầu tròn dưới + chùm lông xòe trên
-                val scale = (radius * 1.15f) / 24f
-                fun sx(v: Float) = centerX + (v - 12f) * scale
-                fun sy(v: Float) = centerY + (v - 12.5f) * scale
-
-                val featherStroke = android.graphics.Paint(whiteStroke).apply {
-                    this.strokeWidth = 1.45f * density
-                }
-                val skirtPath = android.graphics.Path().apply {
-                    moveTo(sx(5f), sy(3.5f))
-                    lineTo(sx(19f), sy(3.5f))
-                    lineTo(sx(15f), sy(15.5f))
-                    lineTo(sx(9f), sy(15.5f))
-                    close()
-                }
-                canvas.drawPath(skirtPath, featherStroke)
-
-                val ribStroke = android.graphics.Paint(whiteStroke).apply {
-                    this.strokeWidth = 1.1f * density
-                }
-                canvas.drawLine(sx(9f), sy(3.5f), sx(11f), sy(15.5f), ribStroke)
-                canvas.drawLine(sx(15f), sy(3.5f), sx(13f), sy(15.5f), ribStroke)
-                canvas.drawLine(sx(7f), sy(9.2f), sx(17f), sy(9.2f), ribStroke)
-
-                val corkRect = android.graphics.RectF(sx(9f), sy(13.2f), sx(15f), sy(20.6f))
-                canvas.drawArc(corkRect, 0f, 180f, true, whiteFill)
-            }
-
-            MarkerSportKind.PICKLEBALL -> {
-                // Vợt Pickleball: mặt vợt bo tròn có lỗ đặc trưng + cán vợt dưới
-                val scale = (radius * 1.15f) / 24f
-                fun px(v: Float) = centerX + (v - 12f) * scale
-                fun py(v: Float) = centerY + (v - 12f) * scale
-
-                val paddleRect = android.graphics.RectF(px(5.2f), py(2.2f), px(18.8f), py(15.6f))
-                val corner = 4.2f * scale
-                val paddleTint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.argb(45, 255, 255, 255)
-                    style = android.graphics.Paint.Style.FILL
-                }
-                canvas.drawRoundRect(paddleRect, corner, corner, paddleTint)
-                canvas.drawRoundRect(paddleRect, corner, corner, whiteStroke)
-
-                // Cán vợt đặc màu trắng phía dưới
-                val handleRect = android.graphics.RectF(px(10.3f), py(15.6f), px(13.7f), py(21.8f))
-                canvas.drawRoundRect(handleRect, 1.3f * scale, 1.3f * scale, whiteFill)
-
-                // 4 chấm nhỏ đặc trưng trên mặt vợt pickleball
-                val holeR = 0.9f * scale
-                canvas.drawCircle(px(9.6f), py(6.8f), holeR, whiteFill)
-                canvas.drawCircle(px(14.4f), py(6.8f), holeR, whiteFill)
-                canvas.drawCircle(px(9.6f), py(10.8f), holeR, whiteFill)
-                canvas.drawCircle(px(14.4f), py(10.8f), holeR, whiteFill)
-            }
-
-            MarkerSportKind.OTHER_BALL -> {
-                // Bóng thể thao chung (Tennis / khác)
-                val iconRadius = radius * 0.46f
-                canvas.drawCircle(centerX, centerY, iconRadius, whiteStroke)
-                val seamPaint = android.graphics.Paint(whiteStroke).apply {
-                    this.strokeWidth = 1.25f * density
-                }
-                val leftArc = android.graphics.RectF(
-                    centerX - iconRadius * 1.35f,
-                    centerY - iconRadius * 0.72f,
-                    centerX - iconRadius * 0.12f,
-                    centerY + iconRadius * 0.72f
-                )
-                val rightArc = android.graphics.RectF(
-                    centerX + iconRadius * 0.12f,
-                    centerY - iconRadius * 0.72f,
-                    centerX + iconRadius * 1.35f,
-                    centerY + iconRadius * 0.72f
-                )
-                canvas.drawArc(leftArc, -75f, 150f, false, seamPaint)
-                canvas.drawArc(rightArc, 105f, 150f, false, seamPaint)
-            }
-        }
+        sportKind.drawOn(context, canvas, centerX, centerY, radius * 1.44f)
 
         com.google.android.gms.maps.model.BitmapDescriptorFactory.fromBitmap(bitmap)
     } catch (e: Exception) {
@@ -1036,13 +884,6 @@ private fun ensureCustomerOsmConfigured(context: Context) {
     if (!tileCache.exists()) tileCache.mkdirs()
     cfg.osmdroidBasePath = basePath
     cfg.osmdroidTileCache = tileCache
-}
-
-private fun customerSportPinColor(sportType: String?): Int = when (resolveMarkerSportKind(sportType)) {
-    MarkerSportKind.FOOTBALL -> 0xFF059669.toInt()
-    MarkerSportKind.BADMINTON -> 0xFF0284C7.toInt()
-    MarkerSportKind.PICKLEBALL -> 0xFFD97706.toInt()
-    else -> 0xFF1D4ED8.toInt()
 }
 
 private fun createCustomerOsmPin(context: Context, fillColorInt: Int, isSelected: Boolean): Drawable {
@@ -1086,6 +927,7 @@ private fun CustomerOsmMapView(
 ) {
     val context = LocalContext.current
     remember { ensureCustomerOsmConfigured(context); true }
+    val pins = remember(context) { SportPins(context) }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     val onSelectState by rememberUpdatedState(onSelectCourt)
@@ -1139,7 +981,7 @@ private fun CustomerOsmMapView(
                     setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_CENTER)
                     title = item.court.name
                     snippet = "${item.court.sportType} · ${item.formattedDistance}"
-                    icon = createCustomerOsmPin(context, customerSportPinColor(item.court.sportType), isSel)
+                    icon = pins.marker(item.court.sportType, isSel)
                     setOnMarkerClickListener { marker, _ ->
                         onSelectState(item.court.id)
                         marker.showInfoWindow()

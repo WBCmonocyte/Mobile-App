@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
@@ -32,7 +30,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.easysport.data.model.NewsItem
 import com.example.easysport.data.model.OwnerTournamentItem
-import com.example.easysport.data.model.TournamentItem
 import com.example.easysport.data.remote.StaffOwnerApiClient
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsCardShape
@@ -456,149 +453,6 @@ private fun SectionHeader(
 }
 
 @Composable
-private fun TournamentCard(
-    item: TournamentItem,
-    onCourtClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = EsCardShape,
-        color = Color.White,
-        border = BorderStroke(1.dp, EsColors.Border),
-        shadowElevation = 1.dp,
-        modifier = modifier.width(280.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp)
-        ) {
-            // Huy hiệu Demo
-            if (item.isDemo) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = EsColors.WarningBg,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                ) {
-                    Text(
-                        text = "Giải minh họa",
-                        color = EsColors.Warning,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            // Tên giải đấu
-            Text(
-                text = item.title,
-                color = EsColors.Title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            // Tên sân & địa chỉ
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    Icons.Outlined.Place,
-                    contentDescription = null,
-                    tint = EsColors.Primary,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .padding(top = 2.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Column {
-                    Text(
-                        text = item.courtName.ifEmpty { "Sân bóng" },
-                        color = EsColors.Title,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (item.address.isNotEmpty()) {
-                        Text(
-                            text = item.address,
-                            color = EsColors.Body,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // Thời gian theo múi giờ thiết bị
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.Schedule,
-                    contentDescription = null,
-                    tint = EsColors.Body,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = formatTournamentTime(item.startsAt, item.endsAt),
-                    color = EsColors.Body,
-                    fontSize = 12.sp
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            // Số đội tối đa
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.Groups,
-                    contentDescription = null,
-                    tint = EsColors.Body,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Quy mô: Tối đa ${item.maxTeams} đội",
-                    color = EsColors.Body,
-                    fontSize = 12.sp
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Nút Xem sân
-            Button(
-                onClick = onCourtClick,
-                colors = ButtonDefaults.buttonColors(containerColor = EsColors.Primary),
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Outlined.ArrowForward,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Xem sân",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun NewsCard(
     item: NewsItem,
     onClick: () -> Unit,
@@ -674,25 +528,6 @@ private fun NewsCard(
                 )
             }
         }
-    }
-}
-
-/**
- * Định dạng thời gian giải đấu theo múi giờ thiết bị (SystemDefault)
- */
-private fun formatTournamentTime(startIso: String, endIso: String): String {
-    return try {
-        val startOdt = OffsetDateTime.parse(startIso)
-        val endOdt = OffsetDateTime.parse(endIso)
-        val startLocal = startOdt.atZoneSameInstant(ZoneId.systemDefault())
-        val endLocal = endOdt.atZoneSameInstant(ZoneId.systemDefault())
-
-        val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
-        val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-
-        "${startLocal.format(timeFmt)} - ${endLocal.format(timeFmt)}, ${startLocal.format(dateFmt)}"
-    } catch (_: Exception) {
-        "$startIso - $endIso"
     }
 }
 

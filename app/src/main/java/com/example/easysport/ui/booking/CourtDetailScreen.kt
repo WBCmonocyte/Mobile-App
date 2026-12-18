@@ -1,6 +1,6 @@
 package com.example.easysport.ui.booking
 
-import androidx.compose.animation.AnimatedContent
+import com.example.easysport.ui.common.CourtImage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -9,7 +9,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocationOn
@@ -64,8 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -553,13 +549,8 @@ private fun HeroImage(court: Court) {
             .height(200.dp)
             .clip(RoundedCornerShape(20.dp)),
     ) {
-        Image(
-            painter = painterResource(court.imageRes),
-            contentDescription = court.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Row(
+        CourtImage(court.sportType, Modifier.fillMaxSize(), corner = 20.dp)
+        if (court.reviewCount > 0) Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(12.dp)
@@ -586,6 +577,13 @@ private fun CourtInfoCard(court: Court) {
             .padding(16.dp),
     ) {
         Text(court.name, color = EsColors.Title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (court.id.startsWith("hn_l_")) {
+            Text(
+                tr("Giá và lịch trống dùng để chạy thử. Vui lòng xác nhận với chủ sân trước khi đến.",
+                    "Demo pricing and availability. Confirm with the venue before visiting."),
+                color = EsColors.Body, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.LocationOn, null, tint = EsColors.Body, modifier = Modifier.size(18.dp))

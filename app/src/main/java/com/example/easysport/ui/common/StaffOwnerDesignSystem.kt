@@ -189,7 +189,6 @@ fun ProAvatar(
 fun ProTopBar(
     title: String,
     subtitle: String,
-    @Suppress("UNUSED_PARAMETER") roleBadge: String = "",
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onLogout: () -> Unit,

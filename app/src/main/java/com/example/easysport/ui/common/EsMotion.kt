@@ -26,8 +26,6 @@ import androidx.navigation.NavBackStackEntry
 object EsMotion {
     val SmoothEasing = CubicBezierEasing(0.22f, 0.0f, 0.0f, 1.0f)
     const val TAB_DURATION_MS = 240
-    const val PUSH_DURATION_MS = 360
-    const val POP_DURATION_MS = 320
 
     private val pushOffsetSpring = spring<IntOffset>(
         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -134,9 +132,4 @@ object EsMotion {
     fun crossFadeTransform(): ContentTransform =
         fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
             fadeOut(tween(170, easing = FastOutSlowInEasing))
-
-    val badgeSpring = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    )
 }

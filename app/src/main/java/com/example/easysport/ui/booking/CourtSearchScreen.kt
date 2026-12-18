@@ -45,7 +45,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -76,7 +75,6 @@ import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.EsPrimaryButton
 import com.example.easysport.ui.common.EsTopBar
 import com.example.easysport.ui.common.RatingRow
-import com.example.easysport.ui.common.oneDecimal
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
 import java.text.Normalizer
@@ -839,7 +837,7 @@ private fun CourtCard(court: Court, onSelect: () -> Unit) {
             .padding(16.dp),
     ) {
         Row {
-            CourtImage(court.imageRes, Modifier.size(78.dp), corner = 14.dp)
+            CourtImage(court.sportType, Modifier.size(78.dp), corner = 14.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(court.name, color = EsColors.Title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -863,7 +861,7 @@ private fun CourtCard(court: Court, onSelect: () -> Unit) {
                 ) {
                     RatingRow(court.rating, court.reviewCount, filled = true)
                     Text(
-                        text = "Cách bạn ${court.distanceKm.oneDecimal()} km",
+                        text = court.sportType,
                         color = EsColors.Primary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -887,7 +885,7 @@ private fun CourtCard(court: Court, onSelect: () -> Unit) {
         ) {
             Text(
                 text = buildAnnotatedString {
-                    withStyle(SpanStyle(color = EsColors.Body, fontSize = 13.sp)) { append("Giá cơ bản ") }
+                    withStyle(SpanStyle(color = EsColors.Body, fontSize = 13.sp)) { append(if (court.id.startsWith("hn_l_")) "Giá mẫu " else "Giá cơ bản ") }
                     withStyle(SpanStyle(color = EsColors.Primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)) {
                         append("${court.pricePerHour.vnd()}đ")
                     }

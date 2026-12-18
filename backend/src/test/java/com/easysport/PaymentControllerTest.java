@@ -20,6 +20,19 @@ import static org.mockito.Mockito.mock;
 class PaymentControllerTest {
 
     @Test
+    void configuredGatewayDisablesMockConfirmation() {
+        SepayConfig config = new SepayConfig();
+        config.setMerchantId("sandbox");
+        config.setSecretKey("test-key");
+        config.setIpnSecret("test-ipn");
+        PaymentRepository payments = mock(PaymentRepository.class);
+        PaymentController controller = new PaymentController(payments, mock(BookingRepository.class),
+                mock(SepayService.class), config, mock(CourtHoldRepository.class), Clock.systemUTC());
+        assertEquals(HttpStatus.FORBIDDEN, controller.mockConfirmPayment("test").getStatusCode());
+        org.mockito.Mockito.verifyNoInteractions(payments);
+    }
+
+    @Test
     void callbackPagesUseDeepLinkReturnUrlInsteadOfWindowClose() {
         PaymentController controller = new PaymentController(
                 mock(PaymentRepository.class),

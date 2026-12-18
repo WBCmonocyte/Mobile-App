@@ -11,6 +11,8 @@ import com.easysport.service.BookingRules;
 import com.easysport.service.TournamentScheduleService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -161,13 +163,14 @@ public class StaffTournamentController {
     }
 
     @PostMapping("/{id}/teams")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ResponseEntity<ApiResponse<Map<String, Object>>> registerTeamAtCounter(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable String id,
             @RequestBody Map<String, Object> body
     ) {
         requireStaffOrOwner(authHeader);
-        Tournament t = tournamentRepository.findById(id)
+        Tournament t = tournamentRepository.lockForRegistration(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giải đấu."));
         String teamName = body.get("teamName") != null ? body.get("teamName").toString().trim() : "";
         if (teamName.isEmpty()) {
@@ -175,6 +178,10 @@ public class StaffTournamentController {
         }
         List<TournamentTeam> existing = tournamentTeamRepository.findByTournamentIdOrderByCreatedAtAsc(id);
         int maxTeams = t.getMaxTeams() != null ? t.getMaxTeams() : 8;
+        if (existing.stream().anyMatch(team -> teamName.equalsIgnoreCase(
+                team.getTeamName() == null ? "" : team.getTeamName().trim()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tên đội đã tồn tại trong giải đấu.");
+        }
         if (existing.size() >= maxTeams) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Giải đấu đã đủ " + maxTeams + " đội tối đa.");
         }

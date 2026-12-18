@@ -20,19 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.LocalShipping
-import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
@@ -53,14 +47,10 @@ import androidx.compose.ui.unit.sp
 import com.example.easysport.data.model.BranchRevenueItem
 import com.example.easysport.data.model.InventoryItemModel
 import com.example.easysport.data.model.OwnerSupplierItem
-import com.example.easysport.data.model.InventoryTransactionModel
 import com.example.easysport.data.model.OwnerInventoryData
-import com.example.easysport.data.model.OwnerInventoryStatsData
 import com.example.easysport.ui.common.EsColors
 import com.example.easysport.ui.common.ProCard
 import com.example.easysport.ui.common.ProColors
-import com.example.easysport.ui.common.ProHeroBrush
-import com.example.easysport.ui.common.ProKpiCard
 import com.example.easysport.ui.common.ProSectionHeader
 import com.example.easysport.ui.common.ProStatusDotPill
 import com.example.easysport.ui.common.vnd
@@ -1205,8 +1195,6 @@ internal fun InventoryItemFormDialog(
     val stk = stockText.toIntOrNull() ?: 0
     val minA = minAlertText.toIntOrNull() ?: 10
     val nameInvalid = submitted && name.isBlank()
-    val unitInvalid = submitted && unit.isBlank()
-    val sellInvalid = submitted && sell <= 0
     val grossProfit = sell - imp
     val marginPct = if (sell > 0) ((grossProfit * 100.0) / sell).toInt() else 0
 

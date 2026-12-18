@@ -6,9 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import com.example.easysport.data.local.dao.BookingDao
 import com.example.easysport.data.local.dao.CourtDao
-import com.example.easysport.data.local.dao.UserDao
 import com.example.easysport.data.local.entity.BookingEntity
 import com.example.easysport.data.local.entity.CourtEntity
 import com.example.easysport.data.local.entity.UserEntity
@@ -40,8 +38,6 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 )
 abstract class AppDatabase : RoomDatabase() {
 
-    abstract fun userDao(): UserDao
-    abstract fun bookingDao(): BookingDao
     abstract fun courtDao(): CourtDao
 
     companion object {
