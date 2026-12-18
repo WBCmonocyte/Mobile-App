@@ -157,7 +157,8 @@ class WalkInOnlineHoldSyncTest {
 
         var response = staffController.createWalkInBooking("Bearer tok", body);
         assertNotNull(response.getBody());
-        assertEquals("CHECKED_IN", response.getBody().getData().getStatus());
+        // Clock là 10:00 AM đặt trước khung 18:00 - 19:30 (trả đủ) -> trạng thái PAID (chờ nhận sân)
+        assertEquals("PAID", response.getBody().getData().getStatus());
 
         // Verify that courtResource was locked
         verify(courtResourceRepository).lockResourcesForUpdate(List.of("court1:f1"));
@@ -169,6 +170,55 @@ class WalkInOnlineHoldSyncTest {
                 slot.getStartMinute() == 1080 &&
                 slot.getEndMinute() == 1170
         ));
+    }
+
+    @Test
+    void immediateWalkInSetsCheckedInAndRejectsPastSlot() {
+        when(courtHoldSlotRepository.findOverlappingActiveSlots(anyList(), anyString(), anyInt(), anyInt(), any()))
+                .thenReturn(List.of());
+        when(bookingRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+
+        var immediateRes = staffController.createWalkInBooking("Bearer tok", Map.of(
+                "courtId", "court1",
+                "fieldDetail", "Sân 5 người",
+                "timeRange", "10:00 - 11:30 (Đá ngay)",
+                "totalPrice", 300000
+        ));
+        assertNotNull(immediateRes.getBody());
+        assertEquals("CHECKED_IN", immediateRes.getBody().getData().getStatus());
+
+        ResponseStatusException pastEx = assertThrows(ResponseStatusException.class, () ->
+                staffController.createWalkInBooking("Bearer tok", Map.of(
+                        "courtId", "court1",
+                        "fieldDetail", "Sân 5 người",
+                        "timeRange", "08:00 - 09:00",
+                        "totalPrice", 300000
+                ))
+        );
+        assertEquals(HttpStatus.BAD_REQUEST, pastEx.getStatusCode());
+    }
+
+    @Test
+    void cancelWalkInBookingReleasesBookedHoldSlots() {
+        Booking walkIn = new Booking(
+                "WALK-123", "s1", "court1", "Sân Test", "Sân 5 người",
+                "18:00 - 19:30", "Hôm nay, 24/11/2026", 300000, 300000, 0,
+                "CASH_ON_SITE", "PAID", "Khách A", "0900", "HCM",
+                LocalDateTime.now(clock).plusHours(2)
+        );
+        CourtHoldSlot walkSlot = new CourtHoldSlot(
+                "slot1", "WALK-WALK-123", "court1", "court1:f1",
+                "24/11/2026", 1080, 1170, "18:00 - 19:30", "BOOKED",
+                LocalDateTime.now(clock).plusDays(1)
+        );
+        when(bookingRepository.findById("WALK-123")).thenReturn(Optional.of(walkIn));
+        when(courtHoldSlotRepository.findByHoldId("WALK-WALK-123")).thenReturn(List.of(walkSlot));
+        when(courtHoldSlotRepository.findByHoldId("EXT-WALK-123")).thenReturn(List.of());
+
+        var res = staffController.cancelBooking("WALK-123", "Bearer tok", Map.of("reason", "Khách báo hủy"));
+        assertEquals("CANCELLED", res.getBody().getData().getStatus());
+        assertEquals("RELEASED", walkSlot.getStatus());
+        verify(courtHoldSlotRepository).saveAll(List.of(walkSlot));
     }
 
     @Test

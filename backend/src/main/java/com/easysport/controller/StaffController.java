@@ -78,6 +78,9 @@ public class StaffController {
     private PaymentRepository paymentRepository;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.easysport.repository.CourtHoldRepository courtHoldRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.easysport.service.NotificationService notificationService;
 
     public StaffController(AuthService authService,
@@ -246,16 +249,23 @@ public class StaffController {
         if (totalPrice <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Giá thuê sân phải lớn hơn 0.");
         }
-        String paymentMethod = String.valueOf(body.getOrDefault("paymentMethod", "CASH_ON_SITE"));
-        int depositAmount = body.containsKey("depositAmount")
+        String rawPaymentMethod = String.valueOf(body.getOrDefault("paymentMethod", "CASH_ON_SITE"));
+        String paymentMethod = isQrMethod(rawPaymentMethod) ? "QR_TRANSFER" : rawPaymentMethod;
+        int rawDeposit = body.containsKey("depositAmount")
                 ? ((Number) body.get("depositAmount")).intValue()
                 : ("PAY_LATER".equalsIgnoreCase(paymentMethod) ? 0 : totalPrice);
-        int remainingAmount = body.containsKey("remainingAmount")
-                ? ((Number) body.get("remainingAmount")).intValue()
-                : Math.max(0, totalPrice - depositAmount);
+        if (rawDeposit < 0 || rawDeposit > totalPrice) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số tiền cọc/thu trước không hợp lệ.");
+        }
+        int depositAmount = rawDeposit;
+        int remainingAmount = Math.max(0, totalPrice - depositAmount);
 
         String todayStr = LocalDate.now(clock).format(DATE_FORMAT);
+        LocalTime nowTime = LocalTime.now(clock);
         LocalTime[] requestedTimes = extractTimeInterval(timeRange);
+        if (requestedTimes != null && !nowTime.isBefore(requestedTimes[1])) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khung giờ này đã kết thúc, không thể tạo đơn mới.");
+        }
 
         List<String> resourceIds = new ArrayList<>(resolveResourceIds(courtId, fieldDetail));
         Collections.sort(resourceIds);
@@ -314,6 +324,20 @@ public class StaffController {
 
         String id = "WALK-" + (System.currentTimeMillis() % 1000000);
 
+        boolean isFutureSlot = requestedTimes != null && nowTime.isBefore(requestedTimes[0].minusMinutes(30));
+        String initialStatus;
+        if (isFutureSlot) {
+            if (remainingAmount == 0 && depositAmount > 0) {
+                initialStatus = "PAID";
+            } else if (depositAmount > 0) {
+                initialStatus = "DEPOSIT_PAID";
+            } else {
+                initialStatus = "PENDING";
+            }
+        } else {
+            initialStatus = "CHECKED_IN";
+        }
+
         Booking walkIn = new Booking(
                 id,
                 staff.getId(),
@@ -326,7 +350,7 @@ public class StaffController {
                 depositAmount,
                 remainingAmount,
                 paymentMethod,
-                "CHECKED_IN",
+                initialStatus,
                 customerName,
                 customerPhone,
                 address,
@@ -368,6 +392,9 @@ public class StaffController {
                         HttpStatus.NOT_FOUND, "Không tìm thấy đơn: " + id));
         requireActiveShiftIfStaff(staff, booking.getCourtId());
         String st = booking.getStatus() != null ? booking.getStatus().toUpperCase() : "";
+        if ("CHECKED_IN".equals(st)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Đơn này đã nhận sân rồi.");
+        }
         if ("COMPLETED".equals(st) || "CANCELLED".equals(st)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Đơn đã hoàn tất hoặc đã hủy, không thể nhận sân.");
         }
@@ -582,6 +609,30 @@ public class StaffController {
         String existingNote = booking.getServiceNote() != null ? booking.getServiceNote().trim() : "";
         booking.setServiceNote(existingNote.isEmpty() ? "Hủy: " + reason : existingNote + " · Hủy: " + reason);
         bookingRepository.save(booking);
+
+        // Giải phóng toàn bộ slot đã khóa trong court_hold_slots để khách khác đặt lại được ngay
+        if (courtHoldSlotRepository != null) {
+            List<String> holdIdsToRelease = new ArrayList<>();
+            holdIdsToRelease.add("WALK-" + booking.getId());
+            holdIdsToRelease.add("EXT-" + booking.getId());
+            if (courtHoldRepository != null) {
+                courtHoldRepository.findByBookingId(booking.getId()).ifPresent(hold -> {
+                    hold.setStatus("RELEASED");
+                    hold.setReleasedAt(LocalDateTime.now(clock));
+                    courtHoldRepository.save(hold);
+                    holdIdsToRelease.add(hold.getId());
+                });
+            }
+            for (String hId : holdIdsToRelease) {
+                List<CourtHoldSlot> slots = courtHoldSlotRepository.findByHoldId(hId);
+                if (slots != null && !slots.isEmpty()) {
+                    for (CourtHoldSlot slot : slots) {
+                        slot.setStatus("RELEASED");
+                    }
+                    courtHoldSlotRepository.saveAll(slots);
+                }
+            }
+        }
         return ResponseEntity.ok(ApiResponse.success("Đã hủy đơn đặt sân", booking));
     }
 
