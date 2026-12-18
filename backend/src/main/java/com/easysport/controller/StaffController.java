@@ -1110,7 +1110,7 @@ public class StaffController {
         String requestedShiftId = body.get("shiftId") != null ? String.valueOf(body.get("shiftId")).trim() : "";
         StaffShift targetShift = resolveTargetShiftForReport(staff, requestedShiftId);
 
-        if (targetShift == null || "UPCOMING".equalsIgnoreCase(targetShift.getStatus())) {
+        if (targetShift == null || "UPCOMING".equalsIgnoreCase(targetShift.getStatus()) || "MISSED".equalsIgnoreCase(targetShift.getStatus())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Bạn cần chấm công vào ca trước khi nộp báo cáo bàn giao két."
@@ -1124,14 +1124,16 @@ public class StaffController {
             );
         }
 
-        String note = String.valueOf(body.getOrDefault("handoverNote", "")).trim();
-        if (note.isEmpty()) {
-            note = "Đã kiểm đếm đủ tiền két và bàn giao trang thiết bị sân.";
+        String rawNote = String.valueOf(body.getOrDefault("handoverNote", "")).trim();
+
+        // Truyền rawNote (chưa điền mặc định) để đảm bảo quy tắc bắt buộc nhập lý do khi kết thúc ca sớm > 15 phút
+        if ("ACTIVE".equalsIgnoreCase(targetShift.getStatus())) {
+            targetShift = shiftPlanningService.clockOut(staff, targetShift.getId(), rawNote);
         }
 
-        if ("ACTIVE".equalsIgnoreCase(targetShift.getStatus())) {
-            targetShift = shiftPlanningService.clockOut(staff, targetShift.getId(), note);
-        }
+        String note = rawNote.isEmpty()
+                ? "Đã kiểm đếm đủ tiền két và bàn giao trang thiết bị sân."
+                : rawNote;
 
         int cashAmount = ((Number) body.getOrDefault("cashAmount", 0)).intValue();
         int qrAmount = ((Number) body.getOrDefault("qrAmount", 0)).intValue();

@@ -823,10 +823,14 @@ fun StaffDashboardScreen(
     }
 
     pendingClockOutShift?.let { shift ->
+        val branchPlaying = bookings.filter { it.status == "CHECKED_IN" && it.courtId == shift.courtId }
+        val hasSubmittedReport = myReports.any { it.shiftId == shift.id }
         ClockOutConfirmDialog(
             shift = shift,
-            activePlayingCount = bookings.count { it.status == "CHECKED_IN" },
-            unpaidTotal = bookings.filter { it.status == "CHECKED_IN" }.sumOf { it.remainingAmount },
+            activePlayingCount = branchPlaying.size,
+            unpaidTotal = branchPlaying.sumOf { it.remainingAmount },
+            hasSubmittedReport = hasSubmittedReport,
+            pendingCashTotal = if (shiftSummary?.shiftId == shift.id) shiftSummary?.totalCash ?: 0 else 0,
             onDismiss = { pendingClockOutShift = null },
             onConfirm = { reason ->
                 val id = shift.id
@@ -2705,14 +2709,35 @@ private fun StaffShiftTab(
                             Text("Đã kết thúc ca: ${activeShift.checkOutTime}", fontSize = 13.sp, color = ProColors.Muted)
                         }
                         Spacer(Modifier.height(12.dp))
+                        val hasOtherActive = shifts.any { it.status == "ACTIVE" && it.id != activeShift.id }
+                        val (canClockInHero, clockInHintHero) = remember(activeShift, hasOtherActive) {
+                            resolveClockInState(activeShift, hasOtherActive)
+                        }
+                        if (activeShift.status == "UPCOMING" && !canClockInHero && clockInHintHero.isNotBlank()) {
+                            Surface(
+                                color = ProColors.Surface,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ProColors.Border),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Schedule, contentDescription = null, tint = ProColors.SubInk, modifier = Modifier.size(15.dp))
+                                    Text(clockInHintHero, fontSize = 12.sp, color = ProColors.SubInk, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(
                                 onClick = { onClockIn(activeShift.id) },
-                                enabled = activeShift.status == "UPCOMING",
+                                enabled = canClockInHero,
                                 modifier = Modifier.weight(1f).height(44.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Chấm công vào", fontWeight = FontWeight.SemiBold)
+                                Text("Chấm công vào", fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                             Button(
                                 onClick = { onClockOut(activeShift) },
@@ -2721,7 +2746,7 @@ private fun StaffShiftTab(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ProColors.Primary)
                             ) {
-                                Text("Kết thúc ca", fontWeight = FontWeight.Bold)
+                                Text("Kết thúc ca", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     }
@@ -2879,19 +2904,45 @@ private fun StaffShiftTab(
                                 CashTileBox("Tiền mặt két", "${cash.vnd()} đ", ProColors.Primary, Modifier.weight(1f))
                                 CashTileBox("VietQR", "${qr.vnd()} đ", ProColors.Emerald, Modifier.weight(1f))
                             }
+                            val reportEarlyMinutes = remember(handoverShift) {
+                                if (handoverShift.status != "ACTIVE") 0L else computeEarlyClockOutMinutes(handoverShift)
+                            }
+                            val reportRequiresEarlyReason = reportEarlyMinutes > 15L
+                            if (reportRequiresEarlyReason) {
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    color = ProColors.AmberBg,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, ProColors.Amber.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "⚠️ Bạn đang kết thúc ca sớm $reportEarlyMinutes phút. Vui lòng nhập lý do về sớm vào ô ghi chú bên dưới trước khi nộp.",
+                                        fontSize = 12.sp,
+                                        color = ProColors.Amber,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = note,
                                 onValueChange = { note = it },
-                                placeholder = { Text("Ghi chú bàn giao két, bóng, lưới sân...") },
+                                placeholder = {
+                                    Text(
+                                        if (reportRequiresEarlyReason) "Nhập lý do kết thúc ca sớm & ghi chú bàn giao *..."
+                                        else "Ghi chú bàn giao két, bóng, lưới sân..."
+                                    )
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
                                 minLines = 2
                             )
                             Spacer(Modifier.height(12.dp))
                             EsPrimaryButton(
-                                text = if (isSubmittingReport) "Đang nộp báo cáo..." else "Nộp báo cáo két & Kết thúc ca",
-                                enabled = !isSubmittingReport,
+                                text = if (isSubmittingReport) "Đang nộp báo cáo..." else if (handoverShift.status == "ACTIVE") "Nộp báo cáo két & Kết thúc ca" else "Nộp báo cáo bàn giao két",
+                                enabled = !isSubmittingReport && (!reportRequiresEarlyReason || note.trim().length >= 3),
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
                                     onSubmitReport(handoverShift, cash, qr, reportOrderCount, note)
@@ -3003,10 +3054,31 @@ private fun StaffShiftTab(
                             Spacer(Modifier.height(10.dp))
                             HorizontalDivider(color = ProColors.Border)
                             Spacer(Modifier.height(10.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            val hasOtherActiveRow = shifts.any { it.status == "ACTIVE" && it.id != s.id }
+                            val (canClockInRow, clockInHintRow) = remember(s, hasOtherActiveRow) {
+                                resolveClockInState(s, hasOtherActiveRow)
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (s.status == "UPCOMING" && !canClockInRow && clockInHintRow.isNotBlank()) {
+                                    Text(
+                                        clockInHintRow,
+                                        fontSize = 11.5.sp,
+                                        color = ProColors.Muted,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
                                 if (s.status == "UPCOMING" && isToday) {
                                     OutlinedButton(
                                         onClick = { onClockIn(s.id) },
+                                        enabled = canClockInRow,
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                                     ) {
@@ -4117,6 +4189,7 @@ internal fun ShiftStatusBadge(status: String) {
     val (label, accentColor, bgColor) = when (status.uppercase()) {
         "ACTIVE" -> Triple("Đang trực ca", ProColors.Emerald, ProColors.EmeraldBg)
         "COMPLETED" -> Triple("Đã hoàn thành", ProColors.SubInk, ProColors.Surface)
+        "MISSED" -> Triple("Vắng mặt", ProColors.Rose, ProColors.RoseBg)
         else -> Triple("Sắp diễn ra", ProColors.Amber, ProColors.AmberBg)
     }
     ProStatusDotPill(text = label, dotColor = accentColor, textColor = accentColor, bgColor = bgColor)
@@ -4231,27 +4304,61 @@ private fun CancelBookingDialog(
     )
 }
 
+private fun parseShiftTimeRange(shiftSlot: String): Pair<LocalTime, LocalTime>? {
+    val matches = Regex("(\\d{2}:\\d{2})").findAll(shiftSlot).mapNotNull {
+        runCatching { LocalTime.parse(it.value, DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull()
+    }.toList()
+    return if (matches.size >= 2) matches[0] to matches[matches.size - 1] else null
+}
+
+private fun computeEarlyClockOutMinutes(shift: StaffShiftItem): Long {
+    val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val shiftDate = runCatching { LocalDate.parse(shift.shiftDate, dateFmt) }.getOrNull() ?: return 0L
+    val times = parseShiftTimeRange(shift.shiftSlot) ?: return 0L
+    val now = java.time.LocalDateTime.now()
+    val scheduledEnd = shiftDate.atTime(times.second)
+    return if (now.isBefore(scheduledEnd)) Duration.between(now, scheduledEnd).toMinutes() else 0L
+}
+
+private fun resolveClockInState(shift: StaffShiftItem, hasOtherActiveShift: Boolean): Pair<Boolean, String> {
+    if (!shift.status.equals("UPCOMING", ignoreCase = true)) return false to ""
+    if (hasOtherActiveShift) return false to "Vui lòng kết thúc ca đang trực trước khi chấm công ca mới"
+    val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+    val shiftDate = runCatching { LocalDate.parse(shift.shiftDate, dateFmt) }.getOrNull() ?: return true to ""
+    val times = parseShiftTimeRange(shift.shiftSlot) ?: return true to ""
+    val now = java.time.LocalDateTime.now()
+    val windowStart = shiftDate.atTime(times.first).minusMinutes(30)
+    val windowEnd = shiftDate.atTime(times.second)
+    return when {
+        now.isBefore(windowStart) -> {
+            val today = LocalDate.now()
+            val msg = if (shiftDate == today) {
+                "Mở chấm công lúc ${windowStart.toLocalTime().format(timeFmt)} (trước ca 30 phút)"
+            } else {
+                "Mở chấm công lúc ${windowStart.toLocalTime().format(timeFmt)} ngày ${shift.shiftDate.take(5)}"
+            }
+            false to msg
+        }
+        now.isAfter(windowEnd) -> false to "Ca này đã quá giờ kết thúc (${times.second.format(timeFmt)})"
+        else -> true to ""
+    }
+}
+
 @Composable
 private fun ClockOutConfirmDialog(
     shift: StaffShiftItem,
     activePlayingCount: Int,
     unpaidTotal: Int,
+    hasSubmittedReport: Boolean = true,
+    pendingCashTotal: Int = 0,
     onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit,
 ) {
     val now = remember { LocalTime.now() }
-    val times = remember(shift.shiftSlot) {
-        val matches = Regex("(\\d{2}:\\d{2})").findAll(shift.shiftSlot).mapNotNull {
-            runCatching { LocalTime.parse(it.value, DateTimeFormatter.ofPattern("HH:mm")) }.getOrNull()
-        }.toList()
-        if (matches.size >= 2) matches[0] to matches[matches.size - 1] else null
-    }
-    val isEarly = remember(now, times) {
-        times != null && now.isBefore(times.second.minusMinutes(15))
-    }
-    val earlyMinutes = remember(now, times, isEarly) {
-        if (isEarly && times != null) Duration.between(now, times.second).toMinutes() else 0L
-    }
+    val times = remember(shift.shiftSlot) { parseShiftTimeRange(shift.shiftSlot) }
+    val earlyMinutes = remember(shift) { computeEarlyClockOutMinutes(shift) }
+    val isEarly = earlyMinutes > 15L
 
     var reason by remember { mutableStateOf("") }
     val isValid = !isEarly || reason.trim().length >= 3
@@ -4314,7 +4421,7 @@ private fun ClockOutConfirmDialog(
                     ) {
                         Column(Modifier.padding(10.dp)) {
                             Text(
-                                "⚠️ Lưu ý: Còn $activePlayingCount sân đang đá chưa trả sân (${unpaidTotal.vnd()} đ công nợ).",
+                                "⚠️ Tại ${shift.courtName} còn $activePlayingCount sân đang đá chưa trả sân (${unpaidTotal.vnd()} đ công nợ).",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ProColors.Rose
@@ -4328,7 +4435,25 @@ private fun ClockOutConfirmDialog(
                         }
                     }
                 }
-                if (!isEarly && activePlayingCount == 0) {
+                if (!hasSubmittedReport) {
+                    Surface(
+                        color = ProColors.PrimarySoft,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, ProColors.Primary.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (pendingCashTotal > 0)
+                                "ℹ️ Bạn chưa nộp báo cáo bàn giao két tiền (hiện có ${pendingCashTotal.vnd()} đ tiền mặt). Hãy nộp báo cáo két ngay sau khi kết thúc ca."
+                            else
+                                "ℹ️ Bạn chưa nộp báo cáo bàn giao két cho ca này. Bạn vẫn có thể nộp báo cáo ngay sau khi kết thúc ca.",
+                            fontSize = 12.sp,
+                            color = ProColors.Primary,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+                if (!isEarly && activePlayingCount == 0 && hasSubmittedReport) {
                     Text(
                         "Xác nhận kết thúc phiên làm việc lúc ${now.format(DateTimeFormatter.ofPattern("HH:mm"))}?",
                         fontSize = 13.sp,
