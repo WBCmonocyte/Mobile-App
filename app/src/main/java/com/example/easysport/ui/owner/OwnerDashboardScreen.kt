@@ -2599,8 +2599,9 @@ private fun OwnerReportsTab(
     val pendingCount = reports.count { it.status == "PENDING" }
     val pendingRecurringCount = recurringRequests.count { it.status == "PENDING" }
     var subTabIndex by remember { mutableIntStateOf(if (pendingRecurringCount > 0 && pendingCount == 0) 1 else 0) }
-    var periodFilter by remember { mutableStateOf("ALL") } // "TODAY", "WEEK", "MONTH", "ALL", "DATE"
-    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var periodFilter by remember { mutableStateOf("ALL") } // "TODAY", "WEEK", "MONTH", "ALL", "CUSTOM"
+    var customStartDate by remember { mutableStateOf<LocalDate?>(null) }
+    var customEndDate by remember { mutableStateOf<LocalDate?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
@@ -2615,18 +2616,16 @@ private fun OwnerReportsTab(
         return runCatching { LocalDate.parse(m, dateFmt) }.getOrNull()
     }
 
-    val datesWithReports = remember(reports) {
-        reports.mapNotNull { extractReportDate(it.shiftDate) }.toSet()
-    }
-
-    val filteredReports = remember(reports, periodFilter, pickedDate) {
+    val filteredReports = remember(reports, periodFilter, customStartDate, customEndDate) {
         reports.filter { r ->
             val d = extractReportDate(r.shiftDate)
             when (periodFilter) {
                 "TODAY" -> d == today
                 "WEEK" -> d != null && !d.isBefore(weekStart) && !d.isAfter(weekStart.plusDays(6))
                 "MONTH" -> d != null && YearMonth.from(d) == currentYm
-                "DATE" -> pickedDate != null && d == pickedDate
+                "CUSTOM" -> d != null &&
+                    (customStartDate == null || !d.isBefore(customStartDate)) &&
+                    (customEndDate == null || !d.isAfter(customEndDate))
                 else -> true
             }
         }
@@ -2675,97 +2674,14 @@ private fun OwnerReportsTab(
             return@LazyColumn
         }
 
-        // Bộ lọc thời gian rõ ràng: Hôm nay / Tuần này / Tháng này / Tất cả + nút Chọn ngày trên lịch
+        // Bộ lọc thời gian thống nhất (đồng bộ 100% với màn hình Báo cáo & Thống kê)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        "TODAY" to "Hôm nay",
-                        "WEEK" to "Tuần",
-                        "MONTH" to "Tháng",
-                        "ALL" to "Tất cả",
-                    ).forEach { (key, label) ->
-                        val selected = periodFilter == key
-                        Surface(
-                            color = if (selected) ProColors.Primary else Color.White,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(1.dp, if (selected) ProColors.Primary else ProColors.Border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable {
-                                    periodFilter = key
-                                    pickedDate = null
-                                }
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.White else ProColors.SubInk,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
-                            )
-                        }
-                    }
-                    // Nút mở lịch chọn 1 ngày bất kỳ
-                    val isDateSelected = periodFilter == "DATE" && pickedDate != null
-                    Surface(
-                        color = if (isDateSelected) ProColors.Primary else Color.White,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, if (isDateSelected) ProColors.Primary else ProColors.Primary.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { showDatePicker = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.DateRange,
-                                contentDescription = "Chọn ngày",
-                                tint = if (isDateSelected) Color.White else ProColors.Primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (isDateSelected) pickedDate!!.format(DateTimeFormatter.ofPattern("dd/MM")) else "Lịch",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDateSelected) Color.White else ProColors.Primary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                if (periodFilter == "DATE" && pickedDate != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Đang xem ngày: ${pickedDate!!.format(dateFmt)}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ProColors.Primary
-                        )
-                        Text(
-                            text = "Đổi ngày",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ProColors.Primary,
-                            modifier = Modifier.clickable { showDatePicker = true }
-                        )
-                    }
-                }
-            }
+            OwnerPeriodSelectorBar(
+                selectedPeriod = periodFilter,
+                customStartDate = customStartDate?.toString(),
+                customEndDate = customEndDate?.toString(),
+                onClick = { showDatePicker = true },
+            )
         }
 
         item {
@@ -2995,15 +2911,23 @@ private fun OwnerReportsTab(
     }
 
     if (showDatePicker) {
-        CashboxCalendarPickerDialog(
-            initialDate = pickedDate ?: today,
-            datesWithReports = datesWithReports,
+        AnalyticsDateRangeBottomSheet(
+            selectedPeriod = periodFilter,
+            initialStart = customStartDate ?: today.minusDays(6),
+            initialEnd = customEndDate ?: today,
             onDismiss = { showDatePicker = false },
-            onSelectDate = { date ->
-                pickedDate = date
-                periodFilter = "DATE"
+            onSelectQuickPeriod = { periodKey ->
+                periodFilter = periodKey
+                customStartDate = null
+                customEndDate = null
                 showDatePicker = false
-            }
+            },
+            onApplyCustomRange = { sDate, eDate ->
+                periodFilter = "CUSTOM"
+                customStartDate = sDate
+                customEndDate = eDate
+                showDatePicker = false
+            },
         )
     }
 }

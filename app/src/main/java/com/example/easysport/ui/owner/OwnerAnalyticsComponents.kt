@@ -157,77 +157,14 @@ internal fun OwnerAnalyticsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Unified Single-Row Period Selector Bar (no awkward horizontal scrolling)
+        // 1. Unified Single-Row Period Selector Bar (shared with Cashbox)
         item {
-            Surface(
+            OwnerPeriodSelectorBar(
+                selectedPeriod = selectedPeriod,
+                customStartDate = customStartDate,
+                customEndDate = customEndDate,
                 onClick = { showDateRangeDialog = true },
-                color = Color.White,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, ProColors.Border),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ProColors.PrimarySoft),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.DateRange,
-                            contentDescription = null,
-                            tint = ProColors.Primary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = if (selectedPeriod == "CUSTOM") "Khoảng tùy chọn" else periodLabel,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ProColors.Ink,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = periodSubLabel,
-                            fontSize = 11.5.sp,
-                            color = ProColors.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Surface(
-                        color = ProColors.PrimarySoft,
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                "Chọn kỳ",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ProColors.Primary,
-                            )
-                            Icon(
-                                Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = ProColors.Primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            )
         }
 
         // 2. 3-Tab Executive Switcher
@@ -901,9 +838,125 @@ internal fun OwnerAnalyticsScreen(
     }
 }
 
+@Composable
+internal fun OwnerPeriodSelectorBar(
+    selectedPeriod: String,
+    customStartDate: String?,
+    customEndDate: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val today = remember { LocalDate.now() }
+    val shortFmt = remember { DateTimeFormatter.ofPattern("dd/MM") }
+    val fullFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+
+    val periodTitle = when (selectedPeriod) {
+        "TODAY" -> "Hôm nay"
+        "WEEK" -> "Tuần này"
+        "MONTH" -> "Tháng này"
+        "CUSTOM" -> "Khoảng tùy chọn"
+        else -> "Tất cả thời gian"
+    }
+    val periodSub = remember(selectedPeriod, customStartDate, customEndDate) {
+        when (selectedPeriod) {
+            "TODAY" -> today.format(fullFmt)
+            "WEEK" -> {
+                val ws = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                "${ws.format(shortFmt)} – ${ws.plusDays(6).format(fullFmt)}"
+            }
+            "MONTH" -> {
+                val ms = today.withDayOfMonth(1)
+                val me = today.withDayOfMonth(today.lengthOfMonth())
+                "${ms.format(shortFmt)} – ${me.format(fullFmt)}"
+            }
+            "CUSTOM" -> {
+                val s = customStartDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                val e = customEndDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                when {
+                    s != null && e != null && s == e -> s.format(fullFmt)
+                    s != null && e != null -> "${s.format(fullFmt)} – ${e.format(fullFmt)}"
+                    s != null -> "Từ ${s.format(fullFmt)}"
+                    else -> "Tùy chọn ngày"
+                }
+            }
+            else -> "Toàn bộ lịch sử giao dịch"
+        }
+    }
+
+    Surface(
+        onClick = onClick,
+        color = Color.White,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, ProColors.Border),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(ProColors.PrimarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.DateRange,
+                    contentDescription = null,
+                    tint = ProColors.Primary,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = periodTitle,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ProColors.Ink,
+                    maxLines = 1,
+                )
+                Text(
+                    text = periodSub,
+                    fontSize = 11.5.sp,
+                    color = ProColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(
+                color = ProColors.PrimarySoft,
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "Chọn kỳ",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ProColors.Primary,
+                    )
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = ProColors.Primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AnalyticsDateRangeBottomSheet(
+internal fun AnalyticsDateRangeBottomSheet(
     selectedPeriod: String,
     initialStart: LocalDate,
     initialEnd: LocalDate,
