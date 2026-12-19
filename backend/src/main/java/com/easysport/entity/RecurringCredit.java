@@ -116,4 +116,28 @@ public class RecurringCredit {
 
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
+
+    public static RecurringCredit grant(RecurringPackage pkg, RecurringSession session, LocalDateTime now) {
+        RecurringCredit credit = new RecurringCredit();
+        credit.setId("CRD_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 14));
+        credit.setPackageId(pkg.getId());
+        credit.setSourceSessionId(session.getId());
+        credit.setUserId(pkg.getUserId());
+        credit.setCourtId(pkg.getCourtId());
+        credit.setCourtName(pkg.getCourtName());
+        credit.setFieldId(pkg.getFieldId());
+        credit.setFieldDetail(pkg.getFieldDetail());
+        credit.setSlotCount(pkg.getSlotCount());
+        credit.setOriginalPriceSnapshot(session.getPaidAmountSnapshot());
+        credit.setStatus("AVAILABLE");
+        credit.setCreatedAt(now);
+
+
+        session.setStatus("CREDIT_GRANTED");
+        session.setCreditId(credit.getId());
+        session.setResolutionType("CREDIT_GRANTED");
+        session.setResolutionNote("Đã quy đổi thành 1 buổi còn dư");
+        session.setResolvedAt(now);
+        return credit;
+    }
 }

@@ -137,7 +137,7 @@ fun WalletScreen(
                                 }
                                 Spacer(Modifier.height(12.dp))
                                 Text(
-                                    "Dùng để thanh toán đơn đặt lẻ hoặc trọn gói lịch cố định 12 buổi khi số dư đủ.",
+                                    "Dùng để thanh toán đơn đặt lẻ hoặc Combo lịch cố định khi số dư đủ.",
                                     color = Color.White.copy(alpha = 0.85f),
                                     fontSize = 12.5.sp,
                                     lineHeight = 18.sp
@@ -162,13 +162,13 @@ fun WalletScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "Buổi còn dư đặt bù: $availableCreditsCount buổi",
+                                        "Buổi đặt bù ($availableCreditsCount)",
                                         color = EsColors.Title,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
-                                        "Khác với số dư tiền Ví EasySport. Bấm để đổi slot đặt bù.",
+                                        "Gồm cả các buổi bận khi mua Combo. Nhấn để chọn lịch đặt bù.",
                                         color = EsColors.Body,
                                         fontSize = 12.sp
                                     )

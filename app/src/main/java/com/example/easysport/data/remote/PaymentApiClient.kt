@@ -107,8 +107,8 @@ object PaymentApiClient {
 
     /**
      * URL backend mặc định:
-     * - Trên Android Emulator: tự động dùng http://10.0.2.2:8080
-     * - Trên Thiết bị thật: nếu cấu hình là 10.0.2.2 thì tự động đổi sang http://127.0.0.1:8080 (hoạt động hoàn hảo với `adb reverse tcp:8080 tcp:8080`)
+     * - Bản chạy local dùng http://127.0.0.1:8080 qua adb reverse trên cả máy ảo và điện thoại.
+     * - Giữ tương thích với cấu hình cũ dùng 10.0.2.2 cho trình giả lập.
      * - Có thể tùy biến qua local.properties (api.base.url=...) hoặc gán runtime.
      */
     var baseUrl: String = resolveDefaultBaseUrl()

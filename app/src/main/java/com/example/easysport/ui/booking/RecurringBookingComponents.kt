@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,7 +85,7 @@ fun RecurringComboSelector(
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            tr("Chọn gói combo lịch cố định", "Choose recurring combo"),
+            tr("Bạn muốn chơi bao nhiêu tuần?", "Choose recurring combo"),
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.5.sp,
             color = EsColors.Title,
@@ -110,7 +109,7 @@ fun RecurringComboSelector(
                 val badgeText = if (combo.discountPercent > 0) {
                     tr("Giảm ${combo.discountPercent}%", "-${combo.discountPercent}%")
                 } else {
-                    tr("Giảm 0%", "0% off")
+                    tr("Giá chuẩn", "Standard")
                 }
                 Surface(
                     modifier = Modifier
@@ -171,219 +170,89 @@ fun RecurringPackagePreviewPanel(
     selectedCombo: RecurringComboOption = RecurringComboOption.WEEKLY_12,
 ) {
     val comboSessions = preview?.totalSessions ?: selectedCombo.sessionCount
-    val comboDiscount = preview?.discountPercent ?: selectedCombo.discountPercent
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = EsColors.SurfaceTint,
-            border = BorderStroke(1.dp, EsColors.Primary.copy(alpha = 0.25f))
-        ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    if (comboDiscount > 0) {
-                        tr(
-                            "Combo $comboSessions buổi · 1 buổi/tuần (Giảm $comboDiscount%)",
-                            "$comboSessions-session combo · 1/week (-$comboDiscount%)"
-                        )
-                    } else {
-                        tr(
-                            "Combo $comboSessions buổi · 1 buổi/tuần",
-                            "$comboSessions-session combo · 1/week"
-                        )
-                    },
-                    color = EsColors.Primary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    tr(
-                        "Sinh đúng $comboSessions ngày cùng thứ liên tiếp (giờ Việt Nam). Chỉ cho thanh toán khi đủ $comboSessions buổi trống.",
-                        "Generates $comboSessions consecutive weekly sessions. Checkout opens only when all $comboSessions dates are available."
-                    ),
-                    color = EsColors.Body,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
-            }
+    if (isLoading) {
+        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = EsColors.Primary)
+            Spacer(Modifier.width(10.dp))
+            Text(tr("Đang kiểm tra $comboSessions buổi…", "Checking $comboSessions dates…"), color = EsColors.Body)
         }
+        return
+    }
+    if (errorMessage != null) {
+        Text(errorMessage, color = EsColors.Danger)
+        return
+    }
+    if (preview == null) return
 
-        if (isLoading) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+    val busy = preview.busyDates.size
+    val free = comboSessions - busy
+    val allowed = preview.canCheckout
+    val accent = when {
+        !allowed -> EsColors.Danger
+        busy > 0 -> Color(0xFF915000)
+        else -> EsColors.Success
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = EsColors.Surface,
+        border = BorderStroke(1.dp, EsColors.Border)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${preview.fieldDetail} · ${preview.weekdayLabel}", color = EsColors.Title,
+                fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(preview.timeRange, color = EsColors.Body, fontSize = 14.sp)
+            Column(
+                Modifier.fillMaxWidth().background(accent.copy(alpha = 0.08f), RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = EsColors.Primary)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    tr("Đang kiểm tra trống cả $comboSessions buổi...", "Checking availability for all $comboSessions sessions..."),
-                    fontSize = 13.sp,
-                    color = EsColors.Body
-                )
+                Text(when {
+                    !allowed -> tr("$busy buổi bận · Cần đổi lịch", "$busy busy dates · Change schedule")
+                    busy > 0 -> tr("$free buổi tại sân · $busy buổi vào ví", "$free on court · $busy make-up credits")
+                    else -> tr("Cả $free buổi đều trống", "All $free dates available")
+                }, fontWeight = FontWeight.Bold, color = accent, fontSize = 15.sp)
+                if (busy > 0) {
+                    Text(if (allowed) tr(
+                        "Sau khi thanh toán, bạn có thể đặt lại $busy buổi bận trong Ví EasySport → Buổi đặt bù. Giá Combo giữ nguyên.",
+                        "After payment, use $busy credits in EasySport Wallet → Make-up sessions. The combo price stays the same."
+                    ) else tr("Chỉ được chuyển tối đa 2 buổi vào ví. Hãy chọn ngày bắt đầu hoặc giờ chơi khác.",
+                        "Only 2 dates can become credits. Choose another start date or time."),
+                        fontSize = 13.sp, lineHeight = 19.sp, color = EsColors.Body)
+                }
             }
-        } else if (errorMessage != null) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFFFEF2F2)
-            ) {
-                Text(errorMessage, color = EsColors.Danger, fontSize = 12.5.sp, modifier = Modifier.padding(10.dp))
-            }
-        } else if (preview != null) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = if (preview.allAvailable) EsColors.Surface else Color(0xFFFEF2F2),
-                border = BorderStroke(1.dp, if (preview.allAvailable) EsColors.Border else EsColors.Danger.copy(alpha = 0.45f))
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text(
-                            "${preview.fieldDetail} · ${preview.weekdayLabel}",
-                            modifier = Modifier.weight(1f),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
-                            color = EsColors.Title,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                "${preview.unitPrice.vnd()} đ/buổi",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = EsColors.Primary,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
-                            if (preview.discountPercent > 0 && preview.originalUnitPrice > preview.unitPrice) {
-                                Text(
-                                    "${preview.originalUnitPrice.vnd()} đ",
-                                    fontSize = 11.sp,
-                                    color = EsColors.Disabled,
-                                    textDecoration = TextDecoration.LineThrough,
-                                    softWrap = false,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    if (preview.discountPercent > 0 && preview.discountAmount > 0) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                tr("Giá gốc (${preview.totalSessions} buổi)", "Original (${preview.totalSessions} sessions)"),
-                                fontSize = 12.5.sp,
-                                color = EsColors.Body,
-                            )
-                            Text(
-                                "${preview.originalTotalPrice.vnd()} đ",
-                                fontSize = 12.5.sp,
-                                color = EsColors.Disabled,
-                                textDecoration = TextDecoration.LineThrough,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                tr("Giảm giá combo (-${preview.discountPercent}%)", "Combo discount (-${preview.discountPercent}%)"),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = EsColors.Success,
-                            )
-                            Text(
-                                "-${preview.discountAmount.vnd()} đ",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = EsColors.Success,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            tr("Tổng gói (${preview.totalSessions} buổi)", "Package total (${preview.totalSessions} sessions)"),
-                            fontSize = 13.sp,
-                            color = EsColors.Body,
-                        )
-                        Text(
-                            "${preview.totalPrice.vnd()} đ",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp,
-                            color = EsColors.Title,
-                            softWrap = false,
-                            maxLines = 1,
-                        )
-                    }
-
-                    if (!preview.allAvailable) {
-                        val firstBad = preview.conflictingSessions.firstOrNull()
-                        Text(
-                            tr(
-                                "Có ${preview.conflictingSessions.size} buổi bị trùng lịch" +
-                                    (firstBad?.let { " (ví dụ ${it.dateLabel} · ${it.slot})" } ?: "") +
-                                    ". Vui lòng đổi ngày bắt đầu hoặc khung giờ.",
-                                "${preview.conflictingSessions.size} session(s) have conflicts" +
-                                    (firstBad?.let { " (e.g. ${it.dateLabel} · ${it.slot})" } ?: "") +
-                                    ". Please choose another start date or time slot."
-                            ),
-                            color = EsColors.Danger,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    } else {
-                        Text(
-                            tr(
-                                "✓ Cả ${preview.totalSessions} buổi đều trống, sẵn sàng thanh toán trọn gói!",
-                                "✓ All ${preview.totalSessions} sessions are available and ready for checkout!"
-                            ),
-                            color = EsColors.Success,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    HorizontalDivider(color = EsColors.Border, modifier = Modifier.padding(vertical = 4.dp))
-                    preview.sessions.forEach { s ->
+            preview.sessions.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { item ->
+                        val ink = if (item.available) EsColors.Success else accent
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            Modifier.weight(1f).background(ink.copy(alpha = 0.065f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(
-                                    if (s.available) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = if (s.available) EsColors.Success else EsColors.Danger,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "Buổi ${s.sessionIndex}: ${s.sessionDate} · ${s.timeRange}",
-                                    fontSize = 12.5.sp,
-                                    color = if (s.available) EsColors.Title else EsColors.Danger,
-                                    fontWeight = if (s.available) FontWeight.Normal else FontWeight.SemiBold
-                                )
+                            Icon(if (item.available) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Column {
+                                Text(item.sessionDate, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = EsColors.Title)
+                                Text(when {
+                                    item.available -> tr("Còn trống", "Available")
+                                    allowed -> tr("Bận · Vào ví", "Busy · Credit")
+                                    else -> tr("Đã bận", "Busy")
+                                }, color = ink, fontSize = 12.sp)
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (s.available) "${s.unitPrice.vnd()} đ" else (s.conflictStatus ?: tr("Trùng lịch", "Conflict")),
-                                fontSize = 12.sp,
-                                color = if (s.available) EsColors.Body else EsColors.Danger,
-                                fontWeight = FontWeight.Medium,
-                                softWrap = false,
-                                maxLines = 1,
-                            )
                         }
                     }
                 }
+            }
+            HorizontalDivider(color = EsColors.Border)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(tr("Combo $comboSessions buổi", "$comboSessions sessions"), color = EsColors.Body)
+                Text("${preview.totalPrice.vnd()} đ", color = EsColors.Primary, fontWeight = FontWeight.Bold)
+            }
+            if (preview.discountAmount > 0) {
+                Text(tr("Tiết kiệm ${preview.discountAmount.vnd()} đ (${preview.discountPercent}%)",
+                    "Save ${preview.discountAmount.vnd()} đ (${preview.discountPercent}%)"),
+                    color = EsColors.Success, fontSize = 13.sp)
             }
         }
     }

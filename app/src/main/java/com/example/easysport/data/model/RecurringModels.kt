@@ -73,11 +73,15 @@ data class RecurringPackagePreview(
     val originalUnitPrice: Int = unitPrice,
     val originalTotalPrice: Int = totalPrice,
     val discountAmount: Int = 0,
-)
+) {
+    val busyDates get() = sessions.filterNot { it.available }.map { it.sessionDate }
+    val canCheckout get() = sessions.size == totalSessions && totalSessions > 0 && busyDates.size < 3
+}
 
 data class RecurringCheckoutResult(
     val packageId: String,
     val holdId: String? = null,
+    val creditCount: Int = 0,
     val bookingId: String? = null,
     val paymentId: String? = null,
     val orderInvoiceNumber: String? = null,

@@ -171,7 +171,7 @@ class RecurringAndWalletTest {
 
         walletService = new WalletService(walletRepository, txRepository, clock);
         sepayService = new SepayService(sepayConfig, paymentRepository, bookingRepository, courtRepository,
-                holdRepository, slotRepository, clock, notificationService, packageRepository, sessionRepository);
+                holdRepository, slotRepository, clock, notificationService, packageRepository, sessionRepository, creditRepository);
         holdTransactionService = new CourtHoldTransactionService(
                 courtRepository, fieldRepository, resourceRepository, holdRepository, slotRepository,
                 bookingRepository, paymentRepository, sepayService, clock,
@@ -504,8 +504,71 @@ class RecurringAndWalletTest {
         assertEquals(210_000, combo12.discountAmount());
     }
 
+    private Map<String, Object> checkoutBusy(String method, List<String> dates) {
+        for (String date : dates) {
+            slotStore.put(date, new CourtHoldSlot(date, "other", "court1", "r5a", date,
+                    1140, 1230, "19:00 - 20:30", "CONFIRMED", LocalDateTime.now(clock).plusDays(90)));
+        }
+        return recurringService.startRecurringCheckout(new RecurringDtos.RecurringCheckoutRequest(
+                "court1", "Sân 5A", "01/12/2026", List.of("19:00 - 20:30"), "WEEKLY_12",
+                method, "Nguyễn Minh", "0901111111", "idem-busy-dates", dates), "u1");
+    }
+
     @Test
-    void checkout_atomicRollbackWhenSession8HasConflict() {
+    void qrCreditsTwoBusyDatesOnlyOnceAfterPayment() {
+        var dates = List.of("01/12/2026", "19/01/2027");
+        var res = checkoutBusy("QR_TRANSFER", dates);
+        assertEquals(10, bookingStore.size());
+        assertEquals(12, sessionStore.size());
+        assertTrue(creditStore.isEmpty());
+        assertTrue(bookingStore.values().stream().noneMatch(b -> dates.contains(b.getDateLabel())));
+        var payload = buildSepayIpnPayload((String) res.get("orderInvoiceNumber"), "TX-BUSY", 2_790_000);
+        assertTrue(sepayService.processIpn("IPN_SECRET_KEY", payload));
+        assertTrue(sepayService.processIpn("IPN_SECRET_KEY", payload));
+        assertEquals(2, creditStore.size());
+        assertEquals(2, sessionStore.values().stream().filter(s -> "CREDIT_GRANTED".equals(s.getStatus())
+                && dates.contains(s.getSessionDate()) && s.getBookingId() == null).count());
+        assertEquals(10, sessionStore.values().stream().filter(s -> "UPCOMING".equals(s.getStatus())).count());
+    }
+
+    @Test
+    void walletCreditsOneBusyDateImmediately() {
+        walletService.creditRefund("u1", 4_000_000, "Initial", null, null, null, "INIT_U1");
+        checkoutBusy("WALLET", List.of("19/01/2027"));
+        assertEquals(11, bookingStore.size());
+        assertEquals(1, creditStore.size());
+        assertEquals(232_500, creditStore.values().iterator().next().getOriginalPriceSnapshot());
+        assertEquals(1_210_000, walletService.getOrCreateWallet("u1").getBalance());
+        var credit = creditStore.values().iterator().next();
+        var request = new RecurringDtos.RedeemCreditRequest("02/12/2026", "Sân 5A", List.of("19:00 - 20:30"));
+        recurringService.redeemCredit(credit.getId(), request, "u1");
+        assertEquals("USED", credit.getStatus());
+        assertEquals(12, bookingStore.size());
+        assertThrows(ResponseStatusException.class, () -> recurringService.redeemCredit(credit.getId(), request, "u1"));
+        assertEquals(1_210_000, walletService.getOrCreateWallet("u1").getBalance());
+    }
+
+    @Test
+    void expiredComboGetsNoCreditsEvenOnLatePayment() {
+        var res = checkoutBusy("QR_TRANSFER", List.of("01/12/2026"));
+        clock.plusMinutes(7);
+        holdService.cleanupExpiredHolds();
+        assertTrue(creditStore.isEmpty());
+        var payload = buildSepayIpnPayload((String) res.get("orderInvoiceNumber"), "TX-LATE-BUSY", 2_790_000);
+        assertTrue(sepayService.processIpn("IPN_SECRET_KEY", payload));
+        assertTrue(creditStore.isEmpty());
+        assertEquals("REVIEW_REQUIRED", pkgStore.get(res.get("packageId")).getStatus());
+    }
+
+    @Test
+    void threeBusyDatesBlockEvenWhenAccepted() {
+        assertThrows(SlotConflictException.class, () ->
+                checkoutBusy("QR_TRANSFER", List.of("01/12/2026", "08/12/2026", "15/12/2026")));
+        assertTrue(holdStore.isEmpty() && creditStore.isEmpty() && paymentStore.isEmpty() && bookingStore.isEmpty());
+    }
+
+    @Test
+    void checkout_rejectsNewConflictAfterPreview() {
         // Buổi #8 là 19/01/2027 đã có người đặt lẻ trên sân 5A (hoặc sân 7A dùng chung r5a)
         slotStore.put("busy-8", new CourtHoldSlot(
                 "busy-8", "other-hold", "court1", "r5a", "19/01/2027",

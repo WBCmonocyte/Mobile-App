@@ -7,6 +7,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+const val ALL_SPORTS = "Tất cả"
+
+internal fun toggleSportFilter(selected: String?, tapped: String): String? =
+    tapped.takeUnless { it.equals(selected, ignoreCase = true) }
+
 /**
  * Hằng số cấu hình vị trí và khoảng cách thống nhất cho toàn bộ EasySport.
  */
@@ -80,7 +85,7 @@ object CourtDistanceUtils {
         courts: List<Court>,
         userLat: Double?,
         userLng: Double?,
-        selectedSport: String = "Tất cả",
+        selectedSport: String = ALL_SPORTS,
         searchQuery: String = "",
         radiusKm: Double? = CourtDistanceConstants.DEFAULT_SEARCH_RADIUS_KM,
         applyRadiusFilter: Boolean = false,
@@ -93,7 +98,7 @@ object CourtDistanceUtils {
 
         // 2. Lọc theo môn thể thao & từ khóa tìm kiếm
         val sportAndTextFiltered = uniqueCourts.filter { court ->
-            val matchesSport = if (selectedSport == "Tất cả" || selectedSport.isBlank()) {
+            val matchesSport = if (selectedSport == ALL_SPORTS || selectedSport.isBlank()) {
                 true
             } else {
                 court.sportType.equals(selectedSport, ignoreCase = true)

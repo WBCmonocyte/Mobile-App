@@ -50,6 +50,7 @@ object RecurringApiClient {
         customerName: String,
         customerPhone: String,
         idempotencyKey: String,
+        acceptedCreditDates: List<String> = emptyList(),
         packageType: String = "WEEKLY_12",
     ): Result<RecurringCheckoutResult> = withContext(Dispatchers.IO) {
         runCatching {
@@ -63,6 +64,7 @@ object RecurringApiClient {
                 put("customerName", customerName)
                 put("customerPhone", customerPhone)
                 put("idempotencyKey", idempotencyKey)
+                put("acceptedCreditDates", JSONArray(acceptedCreditDates))
             }
             val (code, body) = send("POST", "${PaymentApiClient.baseUrl}/api/recurring-packages/checkout", bodyJson.toString())
             if (code == 409) {
@@ -70,6 +72,7 @@ object RecurringApiClient {
             }
             val data = extractData(code, body, "Không thể tạo gói lịch cố định")
             RecurringCheckoutResult(
+                creditCount = acceptedCreditDates.size,
                 packageId = data.optString("packageId"),
                 holdId = data.optNullable("holdId"),
                 bookingId = data.optNullable("bookingId"),
@@ -409,7 +412,7 @@ object RecurringApiClient {
         try {
             val j = JSONObject(body)
             val arr = j.optJSONArray("conflictingSlots")
-            if (arr != null && arr.length() > 0) {
+            if (arr != null) {
                 val list = parseConflicts(arr)
                 val msg = j.optString("message", "Có buổi trong gói bị trùng lịch.")
                 throw RecurringSlotConflictException(list, j.optNullable("serverNow"), msg)

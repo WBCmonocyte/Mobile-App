@@ -77,6 +77,7 @@ import com.example.easysport.ui.common.EsTopBar
 import com.example.easysport.ui.common.RatingRow
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.common.vnd
+import com.example.easysport.util.toggleSportFilter
 import java.text.Normalizer
 import java.util.regex.Pattern
 
@@ -672,7 +673,7 @@ private fun CourtFilterBottomSheet(
                     SelectableChip(
                         text = sport,
                         isSelected = draftSportType.equals(sport, ignoreCase = true),
-                        onClick = { draftSportType = sport },
+                        onClick = { draftSportType = toggleSportFilter(draftSportType, sport) },
                     )
                 }
             }

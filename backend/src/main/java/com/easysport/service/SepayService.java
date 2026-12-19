@@ -7,6 +7,8 @@ import com.easysport.entity.CourtHold;
 import com.easysport.entity.CourtHoldSlot;
 import com.easysport.entity.Payment;
 import com.easysport.entity.RecurringSession;
+import com.easysport.entity.RecurringCredit;
+import com.easysport.repository.RecurringCreditRepository;
 import com.easysport.repository.BookingRepository;
 import com.easysport.repository.CourtHoldRepository;
 import com.easysport.repository.CourtHoldSlotRepository;
@@ -41,6 +43,7 @@ public class SepayService {
     private final Clock clock;
     private final NotificationService notificationService;
     private final RecurringPackageRepository recurringPackageRepository;
+    private final RecurringCreditRepository recurringCreditRepository;
     private final RecurringSessionRepository recurringSessionRepository;
 
     @Autowired
@@ -53,7 +56,9 @@ public class SepayService {
                         Clock clock,
                         @Autowired(required = false) NotificationService notificationService,
                         @Autowired(required = false) RecurringPackageRepository recurringPackageRepository,
-                        @Autowired(required = false) RecurringSessionRepository recurringSessionRepository) {
+                        @Autowired(required = false) RecurringSessionRepository recurringSessionRepository,
+                        RecurringCreditRepository recurringCreditRepository) {
+        this.recurringCreditRepository = recurringCreditRepository;
         this.sepayConfig = sepayConfig;
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
@@ -74,7 +79,7 @@ public class SepayService {
                         CourtHoldSlotRepository courtHoldSlotRepository,
                         Clock clock,
                         NotificationService notificationService) {
-        this(sepayConfig, paymentRepository, bookingRepository, courtRepository, courtHoldRepository, courtHoldSlotRepository, clock, notificationService, null, null);
+        this(sepayConfig, paymentRepository, bookingRepository, courtRepository, courtHoldRepository, courtHoldSlotRepository, clock, notificationService, null, null, null);
     }
 
     public SepayService(SepayConfig sepayConfig,
@@ -84,7 +89,7 @@ public class SepayService {
                         CourtHoldRepository courtHoldRepository,
                         CourtHoldSlotRepository courtHoldSlotRepository,
                         Clock clock) {
-        this(sepayConfig, paymentRepository, bookingRepository, courtRepository, courtHoldRepository, courtHoldSlotRepository, clock, null, null, null);
+        this(sepayConfig, paymentRepository, bookingRepository, courtRepository, courtHoldRepository, courtHoldSlotRepository, clock, null, null, null, null);
     }
 
     // Constructor tiện lợi cho test độc lập (không đánh dấu @Autowired để Spring dùng constructor đầy đủ)
@@ -92,7 +97,7 @@ public class SepayService {
                         PaymentRepository paymentRepository,
                         BookingRepository bookingRepository,
                         CourtRepository courtRepository) {
-        this(sepayConfig, paymentRepository, bookingRepository, courtRepository, null, null, Clock.systemDefaultZone(), null, null, null);
+        this(sepayConfig, paymentRepository, bookingRepository, courtRepository, null, null, Clock.systemDefaultZone(), null, null, null, null);
     }
 
     public static class PriceResult {
@@ -620,6 +625,18 @@ public class SepayService {
                 pkg.setStatus("ACTIVE");
                 pkg.setTotalPaid(payment.getAmount());
                 recurringPackageRepository.save(pkg);
+                if (recurringSessionRepository != null) {
+                    for (RecurringSession rs : recurringSessionRepository.findByPackageIdOrderBySessionIndexAsc(packageId)) {
+                        if (!"PENDING_PAYMENT".equals(rs.getStatus())) continue;
+                        rs.setPaidAmountSnapshot(rs.getUnitPriceSnapshot());
+                        if ("PENDING_CREDIT".equals(rs.getResolutionType())) {
+                            recurringCreditRepository.save(RecurringCredit.grant(pkg, rs, now));
+                        } else {
+                            rs.setStatus("UPCOMING");
+                        }
+                        recurringSessionRepository.save(rs);
+                    }
+                }
                 if (notificationService != null) {
                     notificationService.createPaymentReceivedNotif(firstBooking, payment);
                     notificationService.createRecurringConfirmedNotif(
@@ -629,13 +646,6 @@ public class SepayService {
                     );
                 }
             });
-        }
-        if (recurringSessionRepository != null) {
-            for (RecurringSession rs : recurringSessionRepository.findByPackageIdOrderBySessionIndexAsc(packageId)) {
-                rs.setStatus("UPCOMING");
-                rs.setPaidAmountSnapshot(rs.getUnitPriceSnapshot());
-                recurringSessionRepository.save(rs);
-            }
         }
         List<Booking> pkgBookings = bookingRepository.findByRecurringPackageId(packageId);
         if (pkgBookings.isEmpty()) {

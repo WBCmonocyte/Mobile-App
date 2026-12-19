@@ -125,11 +125,11 @@ fun CourtDetailScreen(
     var isRecurring by remember { mutableStateOf(false) }
     var selectedCombo by remember { mutableStateOf(RecurringComboOption.WEEKLY_12) }
     var walletBalance by remember { mutableStateOf<Int?>(null) }
-    var recurringPreview by remember { mutableStateOf<RecurringPackagePreview?>(null) }
+    var refreshPreview by remember { mutableIntStateOf(0) }
     var recurringPreviewLoading by remember { mutableStateOf(false) }
     var recurringPreviewError by remember { mutableStateOf<String?>(null) }
     var isStartingRecurring by remember { mutableStateOf(false) }
-    var recurringCheckoutError by remember { mutableStateOf<String?>(null) }
+    var recurringCheckoutError by remember(selectedLabels, selectedCombo, isRecurring, fieldIndex) { mutableStateOf<String?>(null) }
 
     var dateEpoch by androidx.compose.runtime.saveable.rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
     val rentalDate = java.time.LocalDate.ofEpochDay(dateEpoch)
@@ -154,7 +154,7 @@ fun CourtDetailScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
-    LaunchedEffect(court.id, fieldIndex, rentalDate, owner) {
+    LaunchedEffect(court.id, fieldIndex, rentalDate, owner, isRecurring) {
         availabilityReady = false
         liveSlots = emptyList()
         selectedLabels = emptySet()
@@ -174,7 +174,7 @@ fun CourtDetailScreen(
                             TimeSlot(item.slot, session, status, item.expiresAt)
                         }
                         availabilityReady = true
-                        selectedLabels = selectedLabels.filter { label -> liveSlots.any { it.label == label && it.isAvailable } }.toSet()
+                        selectedLabels = selectedLabels.filter { label -> liveSlots.any { it.label == label && (isRecurring || it.isAvailable) } }.toSet()
                     }.onFailure {
                         availabilityReady = false
                         liveSlots = liveSlots.map { it.copy(status = SlotAvailabilityStatus.BOOKED) }
@@ -185,7 +185,10 @@ fun CourtDetailScreen(
         }
     }
 
-    val selectedSlots = liveSlots.filter { it.label in selectedLabels && it.isAvailable }
+    val selectedSlots = liveSlots.filter { it.label in selectedLabels && (isRecurring || it.isAvailable) }
+    var recurringPreview by remember(court.id, fieldIndex, dateLabel, selectedLabels, selectedCombo, isRecurring, refreshPreview) {
+        mutableStateOf<RecurringPackagePreview?>(null)
+    }
     val shiftCount = selectedSlots.size
     val total = selectedSlots.sumOf { court.sessionPrices[it.session] ?: 0 }
     val deposit = total * DEPOSIT_PERCENT / 100
@@ -193,17 +196,17 @@ fun CourtDetailScreen(
     val payableAmount = if (isRecurring) (recurringPreview?.totalPrice ?: selectedCombo.computeDiscountedTotal(total)) else if (method == PaymentMethod.CASH_ON_SITE) deposit else total
     val walletEnough = method != PaymentMethod.WALLET || (walletBalance != null && walletBalance!! >= payableAmount && payableAmount > 0)
     val activeField = fieldOptions.getOrNull(fieldIndex)
-    val canConfirm = !isStartingRecurring && activeField != null && availabilityReady && name.isNotBlank() && phone.matches(Regex("[+0-9]{9,15}")) && shiftCount > 0 && walletEnough && (!isRecurring || (recurringPreview?.allAvailable == true && !recurringPreviewLoading))
+    val canConfirm = !isStartingRecurring && activeField != null && availabilityReady && name.isNotBlank() && phone.matches(Regex("[+0-9]{9,15}")) && shiftCount > 0 && walletEnough && (!isRecurring || (recurringPreview?.canCheckout == true && !recurringPreviewLoading))
 
-    LaunchedEffect(isRecurring, selectedCombo, court.id, fieldIndex, dateLabel, selectedLabels, availabilityReady) {
-        recurringCheckoutError = null
+    LaunchedEffect(isRecurring, selectedCombo, court.id, fieldIndex, dateLabel, selectedLabels, availabilityReady, refreshPreview) {
+        recurringPreviewLoading = false
         if (!isRecurring) {
             recurringPreview = null
             recurringPreviewError = null
             return@LaunchedEffect
         }
         val field = fieldOptions.getOrNull(fieldIndex) ?: return@LaunchedEffect
-        val chosen = liveSlots.filter { it.label in selectedLabels && it.isAvailable }.map { it.label }
+        val chosen = liveSlots.filter { it.label in selectedLabels && (isRecurring || it.isAvailable) }.map { it.label }
         if (chosen.isEmpty()) {
             recurringPreview = null
             recurringPreviewError = null
@@ -324,7 +327,12 @@ fun CourtDetailScreen(
             Spacer(Modifier.height(12.dp))
             RentalDateButton(rentalDate) { dateEpoch = it.toEpochDay(); selectedLabels = emptySet() }
             Spacer(Modifier.height(16.dp))
-            FootballTimePicker(liveSlots, selectedLabels) { selectedLabels = it }
+            if (isRecurring) {
+                Text(tr("Chọn giờ chơi hằng tuần. Tối đa 2 buổi bận sẽ chuyển vào ví để đặt bù.",
+                    "Choose a weekly time. Up to 2 busy dates can become make-up credits."),
+                    color = EsColors.Body, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+            }
+            FootballTimePicker(liveSlots, selectedLabels, recurring = isRecurring) { selectedLabels = it }
             AnimatedVisibility(
                 visible = shiftCount > 0,
                 enter = expandVertically(tween(220, easing = EsMotion.SmoothEasing)) + fadeIn(tween(200)),
@@ -377,7 +385,7 @@ fun CourtDetailScreen(
             Spacer(Modifier.height(12.dp))
             PaymentOption(
                 icon = Icons.Outlined.QrCode2,
-                text = if (isRecurring) tr("Thanh toán trọn gói 12 buổi qua mã QR (SePay)", "Pay full 12-session package via QR (SePay)")
+                text = if (isRecurring) tr("Thanh toán trọn gói ${selectedCombo.sessionCount} buổi qua mã QR (SePay)", "Pay full ${selectedCombo.sessionCount}-session package via QR (SePay)")
                 else tr("Thanh toán tiền cọc và tiền sân qua mã QR", "Pay full amount online via SePay QR"),
                 selected = method == PaymentMethod.QR_TRANSFER,
                 onClick = { method = PaymentMethod.QR_TRANSFER },
@@ -480,6 +488,16 @@ fun CourtDetailScreen(
                 }
             }
 
+            if (isRecurring) recurringPreview?.let { preview ->
+                val count = preview.busyDates.size
+                if (count > 0) {
+                    Text(if (preview.canCheckout) tr("${preview.totalSessions - count} buổi tại sân · $count buổi đặt bù trong ví",
+                        "${preview.totalSessions - count} on court · $count make-up credits")
+                    else tr("Có $count buổi bận. Hãy đổi ngày hoặc giờ.", "$count dates busy. Change date or time."),
+                        color = if (preview.canCheckout) EsColors.Primary else EsColors.Danger,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                }
+            }
             if (recurringCheckoutError != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(recurringCheckoutError ?: "", color = EsColors.Danger, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -488,7 +506,7 @@ fun CourtDetailScreen(
             Spacer(Modifier.height(16.dp))
             EsPrimaryButton(
                 text = when {
-                    isStartingRecurring -> tr("Đang giữ ${selectedCombo.sessionCount} buổi...", "Holding ${selectedCombo.sessionCount} sessions...")
+                    isStartingRecurring -> tr("Đang xử lý Combo…", "Processing combo…")
                     isRecurring -> tr("Thanh toán gói ${selectedCombo.sessionCount} buổi", "Pay ${selectedCombo.sessionCount}-session package")
                     else -> tr("Thanh toán", "Checkout")
                 },
@@ -516,6 +534,7 @@ fun CourtDetailScreen(
                             isStartingRecurring = true
                             recurringCheckoutError = null
                             RecurringApiClient.startRecurringCheckout(
+                                acceptedCreditDates = recurringPreview?.busyDates.orEmpty(),
                                 courtId = court.id,
                                 fieldDetail = chosenField.detail.ifBlank { chosenField.id },
                                 startDate = dateLabel,
@@ -528,7 +547,10 @@ fun CourtDetailScreen(
                             ).onSuccess { res ->
                                 onRecurringConfirm(res)
                             }.onFailure { err ->
-                                recurringCheckoutError = err.localizedMessage ?: "Không thể giữ gói cố định. Vui lòng kiểm tra lại lịch."
+                                recurringCheckoutError = if (err is com.example.easysport.data.remote.RecurringSlotConflictException) {
+                                    refreshPreview++
+                                    "Lịch sân vừa thay đổi. Vui lòng xem lại các buổi trước khi thanh toán."
+                                } else err.localizedMessage ?: "Không thể giữ gói cố định. Vui lòng kiểm tra lại lịch."
                             }
                             isStartingRecurring = false
                         }

@@ -44,7 +44,7 @@ class RecurringAndWalletUiTest {
     }
 
     @Test
-    fun recurringPreviewBlocksCheckoutUntilAll12SessionsAreAvailable() {
+    fun recurringPreviewAllowsUpToTwoBusyDates() {
         val sessionsWithConflict = (1..12).map { idx ->
             RecurringSessionPreviewItem(
                 sessionIndex = idx,
@@ -79,6 +79,12 @@ class RecurringAndWalletUiTest {
         )
 
         assertFalse(preview.allAvailable)
+        assertTrue(preview.canCheckout)
+        assertEquals(1, preview.busyDates.size)
+        for (busy in 0..3) {
+            val updated = preview.copy(sessions = preview.sessions.map { it.copy(available = it.sessionIndex > busy) })
+            assertEquals(busy < 3, updated.canCheckout)
+        }
         assertEquals(12, preview.sessions.size)
         assertEquals(8, preview.conflictingSessions.first().sessionIndex)
         assertEquals("19/01/2027", preview.conflictingSessions.first().dateLabel)

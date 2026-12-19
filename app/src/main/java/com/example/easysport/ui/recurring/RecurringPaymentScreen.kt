@@ -64,6 +64,7 @@ fun RecurringPaymentScreen(
     var invoiceNumber by remember { mutableStateOf(initialResult?.orderInvoiceNumber) }
     var checkoutUrl by remember { mutableStateOf(initialResult?.checkoutUrl) }
     var totalPrice by remember { mutableIntStateOf(initialResult?.totalPrice ?: 0) }
+    val credits = initialResult?.creditCount ?: 0
     var sessionCount by remember { mutableIntStateOf(initialResult?.totalSessions?.takeIf { it > 0 } ?: 12) }
     var paymentMethod by remember { mutableStateOf(initialResult?.paymentMethod ?: "QR_TRANSFER") }
     var hasLaunchedCheckout by remember { mutableStateOf(false) }
@@ -128,7 +129,7 @@ fun RecurringPaymentScreen(
                     }
                     st.isExpired || st.holdStatus == "EXPIRED" || st.bookingStatus == "EXPIRED" -> {
                         holdPhase = "EXPIRED"
-                        statusMessage = "Hết thời gian giữ chỗ $sessionCount buổi. Vui lòng chọn lại ngày bắt đầu."
+                        statusMessage = "Hết thời gian giữ chỗ ${sessionCount - credits} buổi. Vui lòng chọn lại ngày bắt đầu."
                     }
                 }
             }.onFailure {
@@ -281,7 +282,7 @@ fun RecurringPaymentScreen(
                                     isExpired -> "Hết thời gian giữ chỗ"
                                     isReview -> "Giao dịch cần đối soát"
                                     isVerifying -> "Đang xác minh giao dịch ($countdownText)"
-                                    else -> "Đang giữ trọn $sessionCount buổi ($countdownText)"
+                                    else -> "Đang giữ ${sessionCount - credits} buổi ($countdownText)"
                                 },
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
@@ -289,10 +290,12 @@ fun RecurringPaymentScreen(
                             )
                             Text(
                                 statusMessage ?: when {
+                                    isSuccess && credits > 0 -> "Đã đặt ${sessionCount - credits} buổi tại sân và cộng $credits buổi đặt bù vào Ví EasySport."
                                     isSuccess -> if (paymentMethod == "WALLET") "Đã thanh toán từ Ví EasySport và kích hoạt đủ $sessionCount buổi." else "SePay đã xác thực giao dịch và kích hoạt đủ $sessionCount buổi."
-                                    isVerifying -> "Đang chờ xác minh thêm tối đa 1 phút. Gói $sessionCount buổi vẫn được giữ an toàn cho bạn."
-                                    isExpired -> "Chỗ giữ $sessionCount buổi đã tự động giải phóng. Vui lòng quay lại để kiểm tra lịch mới."
-                                    else -> "Toàn bộ $sessionCount buổi đang được giữ trong 5 phút thanh toán + 1 phút xác minh."
+                                    isVerifying -> "Đang chờ xác minh thêm tối đa 1 phút. Sân vẫn được giữ cho bạn."
+                                    isExpired -> "Chỗ giữ ${sessionCount - credits} buổi đã tự động giải phóng. Vui lòng quay lại để kiểm tra lịch mới."
+                                    credits > 0 -> "$credits buổi bận sẽ vào Ví EasySport sau khi thanh toán thành công."
+                                    else -> "Bạn có 5 phút thanh toán và 1 phút để hệ thống xác minh."
                                 },
                                 fontSize = 12.5.sp,
                                 color = EsColors.Body,
