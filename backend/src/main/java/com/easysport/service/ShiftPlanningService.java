@@ -135,9 +135,14 @@ public class ShiftPlanningService {
         if (dateStr == null || dateStr.isBlank()) {
             return null;
         }
+        String trimmed = dateStr.trim();
         try {
-            return LocalDate.parse(dateStr.trim(), DATE_FORMAT);
-        } catch (DateTimeParseException e) {
+            return LocalDate.parse(trimmed, DATE_FORMAT);
+        } catch (DateTimeParseException ignored) {
+        }
+        try {
+            return LocalDate.parse(trimmed, DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (DateTimeParseException ignored) {
             return null;
         }
     }

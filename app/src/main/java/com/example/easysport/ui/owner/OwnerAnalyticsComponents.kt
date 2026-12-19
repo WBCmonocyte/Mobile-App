@@ -1312,7 +1312,7 @@ private fun ExecutiveRevenueHeroCard(
                     Modifier.weight(1f),
                     horizontalAlignment = Alignment.End,
                 ) {
-                    Text("Đang đá", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.72f))
+                    Text("Đang chơi", fontSize = 10.5.sp, color = Color.White.copy(alpha = 0.72f))
                     Spacer(Modifier.height(2.dp))
                     Text(
                         "${overview.activeBookings} trận",
