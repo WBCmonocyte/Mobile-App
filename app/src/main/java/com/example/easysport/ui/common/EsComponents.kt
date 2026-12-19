@@ -3,7 +3,7 @@ package com.example.easysport.ui.common
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
@@ -34,11 +34,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.remember
+import com.example.easysport.R
+import com.example.easysport.data.model.Court
+import com.example.easysport.data.model.courtPhoto
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -229,13 +233,40 @@ fun EsPrimaryButton(
 }
 
 @Composable
-fun CourtImage(sportType: String, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
-    val tint = Color(resolveMarkerSportKind(sportType).color)
-    Box(
-        modifier.clip(RoundedCornerShape(corner)).background(tint.copy(alpha = 0.10f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(sportIcon(sportType), sportType, tint = tint, modifier = Modifier.fillMaxSize(0.66f))
+fun CourtImage(
+    court: Court,
+    modifier: Modifier = Modifier,
+    corner: Dp = 14.dp,
+    showCover: Boolean = false,
+) {
+    // Không dùng ID tài nguyên lưu trong Room vì chúng có thể đổi sau khi cập nhật APK.
+    val photo = remember(court.id, court.sportType, court.indoor) {
+        courtPhoto(court.id, court.sportType, court.indoor)
+    }
+    val clipped = modifier.clip(RoundedCornerShape(corner))
+    if (photo == null) {
+        Box(clipped.background(EsColors.SurfaceTint), contentAlignment = Alignment.Center) {
+            Icon(sportIcon(court.sportType), court.sportType, tint = EsColors.Primary)
+        }
+        return
+    }
+    Box(clipped) {
+        Image(
+            painter = painterResource(if (showCover) photo.cover else photo.thumbnail),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (showCover) {
+            Text(
+                text = tr("Ảnh minh họa", "Illustrative photo"),
+                color = Color.White,
+                fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
+                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 
@@ -269,27 +300,20 @@ fun RatingRow(
         Text("($reviewCount)", color = EsColors.Body, fontSize = 14.sp)
     }
 }
-/** Logo sân bóng (ô vuông xanh, nét trắng). */
+
 @Composable
 fun EsLogoMark(modifier: Modifier = Modifier, markSize: Dp = 40.dp) {
     Box(
-        modifier = modifier
-            .size(markSize)
-            .background(EsColors.Primary, RoundedCornerShape(markSize * 0.25f)),
-        contentAlignment = Alignment.Center,
+        modifier = modifier.size(markSize)
+            .clip(RoundedCornerShape(markSize * 0.24f))
+            .background(Brush.linearGradient(listOf(Color(0xFF1264EB), Color(0xFF082773)))),
     ) {
-        Canvas(Modifier.size(markSize * 0.58f)) {
-            val w = size.width
-            val h = size.height
-            val sw = 1.6.dp.toPx()
-            drawRoundRect(Color.White, cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(sw))
-            drawLine(Color.White, Offset(w / 2, 0f), Offset(w / 2, h), sw)
-            drawCircle(Color.White, radius = size.minDimension * 0.17f, style = Stroke(sw))
-            val bw = w * 0.16f
-            val bh = h * 0.36f
-            drawRect(Color.White, Offset(0f, (h - bh) / 2), Size(bw, bh), style = Stroke(sw))
-            drawRect(Color.White, Offset(w - bw, (h - bh) / 2), Size(bw, bh), style = Stroke(sw))
-        }
+        // Loại bỏ phần đệm dành cho mặt nạ của launcher trên Android.
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize().scale(108f / 78f),
+        )
     }
 }
 

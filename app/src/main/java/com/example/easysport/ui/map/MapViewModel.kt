@@ -39,7 +39,9 @@ data class MapUiState(
         get() = filteredCourts.firstOrNull { it.court.id == selectedCourtId }
 
     val nearbyCourtsCount: Int
-        get() = filteredCourts.distinctBy { it.court.id }.size
+        get() = if (hasUserLocation) filteredCourts.count {
+            it.distanceKm != null && it.distanceKm <= CourtDistanceConstants.DEFAULT_SEARCH_RADIUS_KM
+        } else filteredCourts.size
 
     val hasUserLocation: Boolean
         get() = CourtDistanceUtils.isValidCoordinate(userLat, userLng)
@@ -47,12 +49,12 @@ data class MapUiState(
 
 class MapViewModel(
     initialSport: String? = null,
-    private val dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate
+    private val dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
+    courtSource: StateFlow<List<Court>> = CourtStore.courts,
 ) : ViewModel() {
 
     private val _selectedSport = MutableStateFlow(initialSport ?: ALL_SPORTS)
     private val _searchQuery = MutableStateFlow("")
-    private val _selectedCourtId = MutableStateFlow<String?>(null)
     /** Set only when user taps a marker; drives camera animation in MapScreen. */
     private val _userInitiatedCourtId = MutableStateFlow<String?>(null)
     private val _userLocation = MutableStateFlow<LocationFetchResult.Success?>(null)
@@ -67,10 +69,9 @@ class MapViewModel(
     init {
         viewModelScope.launch(dispatcher) {
             combine(
-                CourtStore.courts,
+                courtSource,
                 _selectedSport,
                 _searchQuery,
-                _selectedCourtId,
                 _userInitiatedCourtId,
                 _userLocation,
                 _isPermissionGranted,
@@ -82,50 +83,39 @@ class MapViewModel(
                 val courts = args[0] as List<Court>
                 val sport = args[1] as String
                 val query = args[2] as String
-                val selectedId = args[3] as String?
-                val userInitiated = args[4] as String?
-                val userLoc = args[5] as LocationFetchResult.Success?
-                val permGranted = args[6] as Boolean
-                val gpsEnabled = args[7] as Boolean
-                val loadingLoc = args[8] as Boolean
-                val notice = args[9] as String?
-
-                val effectiveCourts = courts
+                val userInitiated = args[3] as String?
+                val userLoc = args[4] as LocationFetchResult.Success?
+                val permGranted = args[5] as Boolean
+                val gpsEnabled = args[6] as Boolean
+                val loadingLoc = args[7] as Boolean
+                val notice = args[8] as String?
 
                 // Lọc và sắp xếp theo môn thể thao, từ khóa và vị trí thực
                 val filtered = CourtDistanceUtils.filterAndSortCourts(
-                    courts = effectiveCourts,
+                    courts = courts,
                     userLat = userLoc?.latitude,
                     userLng = userLoc?.longitude,
                     selectedSport = sport,
                     searchQuery = query,
                     radiusKm = CourtDistanceConstants.DEFAULT_SEARCH_RADIUS_KM,
-                    applyRadiusFilter = true // Hiển thị các sân trên bản đồ, sắp xếp gần nhất lên đầu
+                    applyRadiusFilter = true,
+                    retainCourtId = userInitiated,
                 )
 
-                // selectedCourtId: nếu đã chọn sân và còn trong danh sách -> giữ nguyên.
-                // Nếu danh sách sân đang tải (rỗng) -> giữ nguyên selectedId đã chọn.
-                // Nếu danh sách đã có sân mà chưa chọn -> chọn sân đầu tiên trong kết quả lọc.
-                val effectiveSelectedId = if (effectiveCourts.isEmpty()) {
-                    selectedId
-                } else {
-                    selectedId?.takeIf { id -> filtered.any { it.court.id == id } }
-                        ?: filtered.firstOrNull()?.court?.id
-                }
-
-                // Khi tự động chọn sân đầu tiên lần đầu (khi đã có danh sách sân), lưu lại vào _selectedCourtId
-                // để khi vị trí người dùng đến muộn, danh sách sắp xếp lại khoảng cách không làm nhảy lựa chọn sân hiện tại!
-                if (selectedId == null && effectiveSelectedId != null && effectiveCourts.isNotEmpty()) {
-                    _selectedCourtId.value = effectiveSelectedId
-                }
-
-                // userInitiatedCourtId: giữ nếu sân còn trong danh sách (hoặc khi danh sách sân đang tải)
+                // Chỉ tác vụ chọn ghim được ghi vào luồng lựa chọn. Kết quả GPS đến
+                // muộn không được ghi đè thao tác chạm bằng sân đầu danh sách.
                 val effectiveUserInitiated = userInitiated?.takeIf { id ->
-                    effectiveCourts.isEmpty() || filtered.any { it.court.id == id }
+                    courts.isEmpty() || filtered.any { it.court.id == id }
                 }
+                val previous = _uiState.value
+                val previousId = previous.selectedCourtId?.takeIf { id ->
+                    previous.selectedSport == sport && previous.searchQuery == query &&
+                        filtered.any { it.court.id == id }
+                }
+                val effectiveSelectedId = effectiveUserInitiated ?: previousId ?: filtered.firstOrNull()?.court?.id
 
                 MapUiState(
-                    courts = effectiveCourts,
+                    courts = courts,
                     filteredCourts = filtered,
                     selectedSport = sport,
                     searchQuery = query,
@@ -147,7 +137,6 @@ class MapViewModel(
 
     fun onSportSelected(sport: String) {
         _selectedSport.value = toggleSportFilter(_selectedSport.value, sport) ?: ALL_SPORTS
-        _selectedCourtId.value = null // bỏ chọn khi đổi môn
         _userInitiatedCourtId.value = null
     }
 
@@ -157,7 +146,6 @@ class MapViewModel(
     }
 
     fun onCourtSelected(courtId: String) {
-        _selectedCourtId.value = courtId
         _userInitiatedCourtId.value = courtId // user chủ động chọn → trigger camera
     }
 

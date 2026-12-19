@@ -3,6 +3,7 @@ package com.example.easysport.data.remote
 import com.example.easysport.data.model.Booking
 import com.example.easysport.data.model.BookingRequest
 import com.example.easysport.data.model.Court
+import com.example.easysport.data.model.courtPhoto
 import com.example.easysport.data.model.NewsItem
 import com.example.easysport.data.model.PaymentMethod
 import com.example.easysport.data.model.PaymentStatus
@@ -639,11 +640,6 @@ object PaymentApiClient {
             val morningPrice = obj.optInt("morningPrice", 150000)
             val afternoonPrice = obj.optInt("afternoonPrice", 250000)
             val eveningPrice = obj.optInt("eveningPrice", 300000)
-            val imageResName = if (obj.has("imageResName") && !obj.isNull("imageResName")) {
-                obj.optString("imageResName", "")
-            } else {
-                ""
-            }
             val sportType = obj.optString("sportType", "Bóng đá")
             val indoor = obj.optBoolean("indoor", false)
             val city = obj.optString("city").trim().takeUnless { obj.isNull("city") || it.isEmpty() }
@@ -652,15 +648,7 @@ object PaymentApiClient {
             val lat = if (obj.has("latitude") && !obj.isNull("latitude")) obj.getDouble("latitude") else null
             val lng = if (obj.has("longitude") && !obj.isNull("longitude")) obj.getDouble("longitude") else null
 
-            val imageRes = when (imageResName) {
-                "court_hoang_gia" -> com.example.easysport.R.drawable.court_hoang_gia
-                "court_chao_lua" -> com.example.easysport.R.drawable.court_chao_lua
-                "court_badminton", "court_cau_long", "court_pickleball" -> com.example.easysport.R.drawable.court_badminton
-                else -> when (sportType.lowercase()) {
-                    "cầu lông", "pickleball" -> com.example.easysport.R.drawable.court_badminton
-                    else -> com.example.easysport.R.drawable.court_thanh_phat
-                }
-            }
+            val imageRes = courtPhoto(id, sportType, indoor)?.cover ?: 0
 
             val fields = mutableListOf<com.example.easysport.data.model.CourtField>()
             val fieldsArray = obj.optJSONArray("fields")

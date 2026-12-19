@@ -102,6 +102,7 @@ fun NewsScreen(
             EsTopBar(
                 title = tr("Tin nổi bật", "Featured News"),
                 onBack = null,
+                modifier = Modifier.statusBarsPadding(),
                 trailing = {
                     IconButton(onClick = {
                         viewModel.loadData()
