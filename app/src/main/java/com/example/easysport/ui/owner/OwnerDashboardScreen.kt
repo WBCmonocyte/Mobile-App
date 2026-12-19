@@ -1873,7 +1873,7 @@ private fun OwnerBookingsScreen(overview: OwnerOverviewData?) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple("Tổng đơn", "${branchScoped.size}", ProColors.Ink),
-                    Triple("Đang đá", "$activeCount", ProColors.Emerald),
+                    Triple("Đang chơi", "$activeCount", ProColors.Emerald),
                     Triple("Đã cọc/TT", "$paidCount", ProColors.Primary),
                     Triple("Hoàn tất", "$doneCount", ProColors.SubInk),
                 ).forEach { (label, value, color) ->
@@ -1927,7 +1927,7 @@ private fun OwnerBookingsScreen(overview: OwnerOverviewData?) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val filters = listOf(
                         "ALL" to "Tất cả (${branchScoped.size})",
-                        "ACTIVE" to "Đang đá ($activeCount)",
+                        "ACTIVE" to "Đang chơi ($activeCount)",
                         "PAID" to "Đã đặt/cọc ($paidCount)",
                         "DONE" to "Hoàn tất ($doneCount)",
                     )

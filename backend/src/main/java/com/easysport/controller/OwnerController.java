@@ -197,6 +197,7 @@ public class OwnerController {
         Set<String> myCourtIds = courts.stream().map(Court::getId).collect(java.util.stream.Collectors.toSet());
 
         List<Booking> allBookings = bookingRepository.findAllByOrderByCreatedAtDesc();
+        StaffController.autoCompleteOverdueBookings(allBookings, bookingRepository, clock);
         List<Booking> bookings = allBookings.stream()
                 .filter(b -> b.getCourtId() != null && myCourtIds.contains(b.getCourtId()))
                 .filter(b -> matchesPeriod(resolveBookingDate(b), effectivePeriod, today, weekStart, weekEnd, thisMonth, fCustomStart, fCustomEnd))
