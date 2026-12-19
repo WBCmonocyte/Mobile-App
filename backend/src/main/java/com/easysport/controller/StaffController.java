@@ -186,6 +186,7 @@ public class StaffController {
     ) {
         User staff = requireStaffOrOwner(authHeader);
         List<Booking> list = bookingRepository.findAllByOrderByCreatedAtDesc();
+        autoCompleteOverdueBookings(list, bookingRepository, clock);
         if ("SHIFT".equalsIgnoreCase(scope)) {
             Optional<StaffShift> currentShift = resolveCurrentOrTodayShift(staff.getId());
             if (currentShift.isEmpty()) {
@@ -198,6 +199,64 @@ public class StaffController {
             return ResponseEntity.ok(ApiResponse.success("Danh sách đơn đặt sân trong ca", filtered));
         }
         return ResponseEntity.ok(ApiResponse.success("Danh sách đơn đặt sân", list));
+    }
+
+    public static void autoCompleteOverdueBookings(
+            List<Booking> bookings,
+            BookingRepository bookingRepository,
+            Clock clock
+    ) {
+        if (bookings == null || bookings.isEmpty()) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
+        LocalTime nowTime = now.toLocalTime();
+        List<Booking> toSave = new ArrayList<>();
+
+        for (Booking b : bookings) {
+            if (b == null) {
+                continue;
+            }
+            boolean changed = false;
+            String rawLabel = b.getDateLabel() != null ? b.getDateLabel() : "";
+            String dateStr = extractDate(rawLabel);
+            LocalDate bDate = dateStr != null ? ShiftPlanningService.parseDateOrNull(dateStr) : null;
+
+            // Bỏ tiền tố "Hôm nay, " nếu đơn đã thuộc ngày khác
+            if (bDate != null && !bDate.equals(today) && rawLabel.toLowerCase().startsWith("hôm nay,")) {
+                b.setDateLabel(dateStr);
+                changed = true;
+            }
+
+            if ("CHECKED_IN".equalsIgnoreCase(b.getStatus()) && bDate != null) {
+                boolean overdue = bDate.isBefore(today);
+                if (!overdue && bDate.equals(today)) {
+                    LocalTime[] times = extractTimeInterval(b.getTimeRange());
+                    if (times != null && nowTime.isAfter(times[1].plusMinutes(30))) {
+                        overdue = true;
+                    }
+                }
+                if (overdue) {
+                    b.setStatus("COMPLETED");
+                    if (b.getRemainingAmount() == null || b.getRemainingAmount() <= 0) {
+                        b.setPayment("COMPLETED");
+                    }
+                    String rawTime = b.getTimeRange() != null ? b.getTimeRange() : "";
+                    if (rawTime.contains("(Đá ngay)")) {
+                        b.setTimeRange(rawTime.replace(" (Đá ngay)", "").replace("(Đá ngay)", "").trim());
+                    }
+                    changed = true;
+                }
+            }
+
+            if (changed) {
+                toSave.add(b);
+            }
+        }
+        if (!toSave.isEmpty()) {
+            bookingRepository.saveAll(toSave);
+        }
     }
 
     public List<String> resolveResourceIds(String courtId, String fieldDetail) {

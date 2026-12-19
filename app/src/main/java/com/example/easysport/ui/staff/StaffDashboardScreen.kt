@@ -1417,7 +1417,7 @@ private fun StaffPitchesTab(
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HeroGlassMetric("Đang đá", "${activePlaying.size} sân", Color(0xFF6EE7B7), Modifier.weight(1f))
+                        HeroGlassMetric("Đang chơi", "${activePlaying.size} sân", Color(0xFF6EE7B7), Modifier.weight(1f))
                         HeroGlassMetric("Chờ nhận", "${waitingCheckIn.size} đơn", Color(0xFFFCD34D), Modifier.weight(1f))
                         HeroGlassMetric("Tiền mặt ca", "${cashCollected.vnd()}đ", Color.White, Modifier.weight(1.25f))
                     }
@@ -1633,7 +1633,7 @@ private fun PitchSlotCard(
                     }
                     Spacer(Modifier.width(8.dp))
                     when {
-                        playing != null -> ProStatusDotPill("Đang đá", ProColors.Emerald, ProColors.Emerald, ProColors.EmeraldBg)
+                        playing != null -> ProStatusDotPill("Đang chơi", ProColors.Emerald, ProColors.Emerald, ProColors.EmeraldBg)
                         waiting != null -> ProStatusDotPill("Chờ nhận", ProColors.Amber, ProColors.Amber, ProColors.AmberBg)
                         else -> ProStatusDotPill("Sân trống", ProColors.Primary, ProColors.Primary, ProColors.PrimarySoft)
                     }
@@ -1888,7 +1888,7 @@ private fun StaffBookingsTab(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 Triple("WAITING", "Chờ nhận", waitCnt to ProColors.Amber),
-                Triple("ACTIVE", "Đang đá", actCnt to ProColors.Emerald),
+                Triple("ACTIVE", "Đang chơi", actCnt to ProColors.Emerald),
                 Triple("DONE", "Hoàn tất", doneCnt to ProColors.Primary),
                 Triple("CANCELLED", "Đã hủy", cancCnt to ProColors.Rose),
             ).forEach { (key, label, pair) ->
@@ -1953,7 +1953,7 @@ private fun StaffBookingsTab(
                 }
                 add("ALL" to "Tất cả (${bookings.size})")
                 add("WAITING" to "Chờ nhận (${bookings.count { it.status in listOf("PAID", "DEPOSIT_PAID", "PENDING") }})")
-                add("ACTIVE" to "Đang đá (${bookings.count { it.status == "CHECKED_IN" }})")
+                add("ACTIVE" to "Đang chơi (${bookings.count { it.status == "CHECKED_IN" }})")
                 add("DONE" to "Hoàn tất (${bookings.count { it.status == "COMPLETED" }})")
                 add("CANCELLED" to "Đã hủy (${bookings.count { it.status == "CANCELLED" }})")
             }
@@ -3895,7 +3895,7 @@ private fun FallbackQrMatrix(seedText: String) {
 @Composable
 internal fun BookingStatusBadge(status: String) {
     val (label, accentColor, bgColor) = when (status.uppercase()) {
-        "CHECKED_IN" -> Triple("Đang đá", ProColors.Emerald, ProColors.EmeraldBg)
+        "CHECKED_IN" -> Triple("Đang chơi", ProColors.Emerald, ProColors.EmeraldBg)
         "PAID" -> Triple("Đã thanh toán", ProColors.Primary, ProColors.PrimarySoft)
         "DEPOSIT_PAID" -> Triple("Đã cọc 30%", ProColors.Amber, ProColors.AmberBg)
         "COMPLETED" -> Triple("Hoàn tất", ProColors.Emerald, ProColors.EmeraldBg)
