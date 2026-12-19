@@ -1,6 +1,9 @@
 package com.example.easysport.ui.owner
 
 import com.example.easysport.ui.common.SportPins
+import com.example.easysport.ui.map.CourtPin
+import com.example.easysport.ui.map.pinRadiusKm
+import com.example.easysport.ui.map.rememberCourtPinPicker
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -1156,7 +1159,30 @@ internal fun OsmBranchesMapView(
     val pins = remember(context) { SportPins(context) }
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
-    val onSelectState by rememberUpdatedState(onSelectBranch)
+    val branchPins = remember(branches) {
+        branches.mapNotNull { branch ->
+            CourtPin(
+                branch.courtId, branch.courtName, branch.sportType, branch.address,
+                branch.latitude ?: return@mapNotNull null, branch.longitude ?: return@mapNotNull null,
+            )
+        }
+    }
+    val selectedPin = branchPins.firstOrNull { it.id == selectedBranchId }
+    LaunchedEffect(mapViewRef, selectedPin, centerPoint.latitude, centerPoint.longitude, defaultZoom) {
+        val map = mapViewRef ?: return@LaunchedEffect
+        map.controller.stopAnimation(false)
+        if (selectedPin == null) {
+            map.controller.animateTo(centerPoint, defaultZoom, 350L)
+        } else {
+            map.controller.animateTo(
+                GeoPoint(selectedPin.latitude, selectedPin.longitude),
+                maxOf(map.zoomLevelDouble, 15.5), 350L,
+            )
+        }
+    }
+    val pickBranch = rememberCourtPinPicker(branchPins) { id ->
+        branches.firstOrNull { it.courtId == id }?.let(onSelectBranch)
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1194,8 +1220,7 @@ internal fun OsmBranchesMapView(
                 mapViewRef = mv
                 mv.overlays.clear()
 
-                var selectedMarker: OsmMarker? = null
-                branches.forEach { br ->
+                branches.sortedBy { it.courtId == selectedBranchId }.forEach { br ->
                     val lat = br.latitude ?: return@forEach
                     val lng = br.longitude ?: return@forEach
                     val isSel = br.courtId == selectedBranchId
@@ -1205,22 +1230,13 @@ internal fun OsmBranchesMapView(
                         title = br.courtName
                         snippet = "${br.sportType} · ${br.fieldCount} sân con"
                         icon = pins.marker(br.sportType, isSel)
-                        setOnMarkerClickListener { marker, _ ->
-                            onSelectState(br)
-                            marker.showInfoWindow()
+                        setOnMarkerClickListener { _, map ->
+                            pickBranch(br.courtId, map.pinRadiusKm())
                             true
                         }
                     }
                     mv.overlays.add(m)
-                    if (isSel) selectedMarker = m
-                }
-
-                val selBranch = selectedBranchId?.let { id -> branches.firstOrNull { it.courtId == id } }
-                if (selBranch?.latitude != null && selBranch.longitude != null) {
-                    mv.controller.animateTo(GeoPoint(selBranch.latitude, selBranch.longitude), 15.5, 450L)
-                    selectedMarker?.showInfoWindow()
-                } else {
-                    mv.controller.animateTo(centerPoint, defaultZoom, 450L)
+                    if (isSel) m.showInfoWindow()
                 }
                 mv.invalidate()
             },

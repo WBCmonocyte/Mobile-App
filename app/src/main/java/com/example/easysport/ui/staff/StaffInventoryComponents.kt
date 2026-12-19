@@ -133,7 +133,11 @@ internal fun StaffInventoryTab(
                                 "$lowStockCount mã",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (lowStockCount > 0) Color(0xFFFCA5A5) else Color(0xFF6EE7B7),
+                                color = if (lowStockCount > 0) Color.Black else Color(0xFF6EE7B7),
+                                modifier = if (lowStockCount > 0) {
+                                    Modifier.background(ProColors.RoseBg, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp)
+                                } else Modifier,
                             )
                         }
                     }

@@ -571,7 +571,7 @@ private fun HeroImage(court: Court) {
             .height(200.dp)
             .clip(RoundedCornerShape(20.dp)),
     ) {
-        CourtImage(court.sportType, Modifier.fillMaxSize(), corner = 20.dp)
+        CourtImage(court, Modifier.fillMaxSize(), corner = 20.dp, showCover = true)
         if (court.reviewCount > 0) Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)

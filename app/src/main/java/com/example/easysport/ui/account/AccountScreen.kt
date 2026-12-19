@@ -34,6 +34,8 @@ import com.example.easysport.data.model.User
 import com.example.easysport.data.repository.UserStore
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors
+import androidx.compose.ui.res.stringResource
+import com.example.easysport.R
 import com.example.easysport.ui.common.EsLogoMark
 import com.example.easysport.ui.common.LanguageTogglePill
 import com.example.easysport.ui.common.tr
@@ -209,7 +211,7 @@ private fun AccountHeader() {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Easy Sport",
+                text = stringResource(R.string.app_name),
                 color = Color(0xFF64748B),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,

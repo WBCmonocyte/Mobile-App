@@ -63,6 +63,8 @@ import com.example.easysport.data.repository.SampleData
 import com.example.easysport.location.LocationHelper
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors
+import androidx.compose.ui.res.stringResource
+import com.example.easysport.R
 import com.example.easysport.ui.common.EsLogoMark
 import com.example.easysport.ui.common.LocalAppLanguage
 import com.example.easysport.ui.common.oneDecimal
@@ -75,6 +77,8 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
+import kotlin.math.cos
+import kotlin.math.pow
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -102,6 +106,16 @@ fun MapScreen(
         }
     })
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val pins = remember(uiState.filteredCourts) {
+        uiState.filteredCourts.mapNotNull { item ->
+            val court = item.court
+            if (!item.hasCoordinates) null else CourtPin(
+                court.id, court.name, court.sportType, court.address, court.latitude!!, court.longitude!!,
+            )
+        }
+    }
+    val pickCourt = rememberCourtPinPicker(pins, viewModel::onCourtSelected)
 
     // Launcher xin quyền vị trí
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -141,26 +155,40 @@ fun MapScreen(
     var isMapLoaded by remember { mutableStateOf(false) }
     var osmMapRef by remember { mutableStateOf<MapView?>(null) }
 
-    // Di chuyển camera khi người dùng chủ động chọn sân (tap marker) hoặc khi bản đồ vừa load xong
-    LaunchedEffect(uiState.userInitiatedCourtId, isMapLoaded, uiState.hasMapsApiKey) {
-        val courtId = uiState.userInitiatedCourtId ?: return@LaunchedEffect
-        val selected = uiState.filteredCourts.firstOrNull { it.court.id == courtId }
-        if (selected != null && selected.hasCoordinates) {
+    // Khi dữ liệu tải muộn, chỉ căn bản đồ một lần. Đổi thứ tự không được làm dịch camera.
+    var initialCenterSet by remember { mutableStateOf(false) }
+    val selected = uiState.selectedCourtWithDistance?.takeIf { it.hasCoordinates }
+    LaunchedEffect(isMapLoaded, osmMapRef, pins.isNotEmpty(), uiState.userInitiatedCourtId,
+        selected?.court?.latitude, selected?.court?.longitude) {
+        if (!isMapLoaded && osmMapRef == null) return@LaunchedEffect
+        if (!initialCenterSet && pins.isNotEmpty()) {
+            initialCenterSet = true
+            if (uiState.userInitiatedCourtId == null) {
+                if (uiState.hasMapsApiKey) {
+                    cameraPositionState.move(CameraUpdateFactory.newLatLng(defaultCenter))
+                } else if (!uiState.hasUserLocation) {
+                    osmMapRef?.controller?.setCenter(GeoPoint(defaultCenter.latitude, defaultCenter.longitude))
+                }
+            }
+        }
+        if (uiState.userInitiatedCourtId != null && selected != null) {
             if (uiState.hasMapsApiKey) {
                 if (!isMapLoaded) return@LaunchedEffect
                 try {
                     cameraPositionState.animate(
                         CameraUpdateFactory.newLatLngZoom(
                             LatLng(selected.court.latitude!!, selected.court.longitude!!),
-                            15f
+                            maxOf(cameraPositionState.position.zoom, 15f)
                         )
                     )
                 } catch (_: Exception) {}
             } else {
-                osmMapRef?.controller?.animateTo(
+                val map = osmMapRef ?: return@LaunchedEffect
+                map.controller.stopAnimation(false)
+                map.controller.animateTo(
                     GeoPoint(selected.court.latitude!!, selected.court.longitude!!),
-                    15.5,
-                    450L
+                    maxOf(map.zoomLevelDouble, 15.5),
+                    350L
                 )
             }
         }
@@ -240,18 +268,25 @@ fun MapScreen(
                                 val pos = LatLng(item.court.latitude!!, item.court.longitude!!)
                                 val isSelected = item.court.id == uiState.selectedCourtId
                                 val sportKind = resolveMarkerSportKind(item.court.sportType)
-                                Marker(
-                                    state = rememberMarkerState(key = item.court.id, position = pos),
-                                    title = item.court.name,
-                                    snippet = "${item.court.sportType} · ${item.formattedDistance}",
-                                    icon = markerIcons[sportKind to isSelected],
-                                    anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f),
-                                    zIndex = if (isSelected) 2f else 1f,
-                                    onClick = {
-                                        viewModel.onCourtSelected(item.court.id)
-                                        true
-                                    }
-                                )
+                                // Lọc và GPS có thể đổi thứ tự. Ghim phải đi cùng ID và tọa độ.
+                                key(item.court.id, pos) {
+                                    Marker(
+                                        state = remember { MarkerState(pos) },
+                                        title = item.court.name,
+                                        snippet = "${item.court.sportType} · ${item.formattedDistance}",
+                                        icon = markerIcons[sportKind to isSelected],
+                                        anchor = androidx.compose.ui.geometry.Offset(0.5f, 1.0f),
+                                        zIndex = if (isSelected) 2f else 1f,
+                                        onClick = {
+                                            // Google Maps dùng bản đồ thế giới rộng 256 dp ở zoom 0.
+                                            val zoom = cameraPositionState.position.zoom.toDouble()
+                                            val kmPerDp = 40075.0 * cos(Math.toRadians(pos.latitude)) /
+                                                (256.0 * 2.0.pow(zoom))
+                                            pickCourt(item.court.id, 18.0 * kmPerDp)
+                                            true
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -262,7 +297,7 @@ fun MapScreen(
                         selectedCourtId = uiState.selectedCourtId,
                         defaultCenter = GeoPoint(defaultCenter.latitude, defaultCenter.longitude),
                         userLocation = if (uiState.hasUserLocation) GeoPoint(uiState.userLat!!, uiState.userLng!!) else null,
-                        onSelectCourt = { viewModel.onCourtSelected(it) },
+                        onSelectCourt = pickCourt,
                         onMapRefReady = { osmMapRef = it },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -435,10 +470,12 @@ fun MapScreen(
             ) {
                 val selectedItem = uiState.selectedCourtWithDistance
                 if (selectedItem != null) {
-                    CourtMapPreviewCard(
-                        item = selectedItem,
-                        onViewCourt = { onOpenCourt(selectedItem.court.id) }
-                    )
+                    key(selectedItem.court.id) {
+                        CourtMapPreviewCard(
+                            item = selectedItem,
+                            onViewCourt = { onOpenCourt(selectedItem.court.id) }
+                        )
+                    }
                 } else {
                     EmptyCourtsCard(
                         sport = uiState.selectedSport,
@@ -471,7 +508,7 @@ private fun MapHeader(modifier: Modifier = Modifier) {
             EsLogoMark(markSize = 30.dp)
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Easy Sport",
+                text = stringResource(R.string.app_name),
                 color = Color(0xFF64748B),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
@@ -597,6 +634,7 @@ private fun CourtMapPreviewCard(
 ) {
     val court = item.court
     Card(
+        onClick = onViewCourt,
         modifier = Modifier
             .fillMaxWidth()
             .shadow(6.dp, RoundedCornerShape(18.dp)),
@@ -613,7 +651,7 @@ private fun CourtMapPreviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CourtImage(court.sportType, Modifier.size(76.dp), corner = 12.dp)
+                CourtImage(court, Modifier.size(76.dp), corner = 12.dp)
 
                 Spacer(Modifier.width(14.dp))
 
@@ -934,7 +972,7 @@ private fun CustomerOsmMapView(
     selectedCourtId: String?,
     defaultCenter: GeoPoint,
     userLocation: GeoPoint?,
-    onSelectCourt: (String) -> Unit,
+    onSelectCourt: (String, Double) -> Unit,
     onMapRefReady: (MapView) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -944,7 +982,6 @@ private fun CustomerOsmMapView(
 
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     val onSelectState by rememberUpdatedState(onSelectCourt)
-    var hasInitializedCenter by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -986,7 +1023,8 @@ private fun CustomerOsmMapView(
                 mv.overlays.add(meMarker)
             }
 
-            courts.forEach { item ->
+            // OSMDroid ưu tiên ghim được thêm cuối cùng khi xử lý chạm.
+            courts.sortedBy { it.court.id == selectedCourtId }.forEach { item ->
                 if (!item.hasCoordinates) return@forEach
                 val isSel = item.court.id == selectedCourtId
                 val m = OsmMarker(mv).apply {
@@ -995,19 +1033,14 @@ private fun CustomerOsmMapView(
                     title = item.court.name
                     snippet = "${item.court.sportType} · ${item.formattedDistance}"
                     icon = pins.marker(item.court.sportType, isSel)
-                    setOnMarkerClickListener { marker, _ ->
-                        onSelectState(item.court.id)
-                        marker.showInfoWindow()
+                    setOnMarkerClickListener { _, map ->
+                        onSelectState(item.court.id, map.pinRadiusKm())
                         true
                     }
                 }
                 mv.overlays.add(m)
             }
 
-            if (!hasInitializedCenter) {
-                hasInitializedCenter = true
-                mv.controller.setCenter(userLocation ?: defaultCenter)
-            }
             mv.invalidate()
         },
         modifier = modifier,

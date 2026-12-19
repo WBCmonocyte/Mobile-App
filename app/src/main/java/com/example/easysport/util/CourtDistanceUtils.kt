@@ -89,6 +89,7 @@ object CourtDistanceUtils {
         searchQuery: String = "",
         radiusKm: Double? = CourtDistanceConstants.DEFAULT_SEARCH_RADIUS_KM,
         applyRadiusFilter: Boolean = false,
+        retainCourtId: String? = null,
     ): List<CourtWithDistance> {
         val hasUserLocation = isValidCoordinate(userLat, userLng)
         val cleanQuery = searchQuery.trim().lowercase(Locale.getDefault())
@@ -127,7 +128,7 @@ object CourtDistanceUtils {
         // 4. Lọc theo bán kính (nếu được yêu cầu và có vị trí người dùng)
         val radiusFiltered = if (applyRadiusFilter && hasUserLocation && radiusKm != null) {
             withDistanceList.filter { item ->
-                item.distanceKm != null && item.distanceKm <= radiusKm
+                item.court.id == retainCourtId || (item.distanceKm != null && item.distanceKm <= radiusKm)
             }
         } else {
             withDistanceList

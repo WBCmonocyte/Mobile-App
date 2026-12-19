@@ -838,7 +838,7 @@ private fun CourtCard(court: Court, onSelect: () -> Unit) {
             .padding(16.dp),
     ) {
         Row {
-            CourtImage(court.sportType, Modifier.size(78.dp), corner = 14.dp)
+            CourtImage(court, Modifier.size(78.dp), corner = 14.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(court.name, color = EsColors.Title, fontSize = 17.sp, fontWeight = FontWeight.Bold)

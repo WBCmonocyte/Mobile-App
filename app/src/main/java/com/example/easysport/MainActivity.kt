@@ -1,8 +1,10 @@
 package com.example.easysport
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +26,10 @@ class MainActivity : ComponentActivity() {
         LanguageStore.init(applicationContext)
         com.example.easysport.data.repository.UserStore.init(applicationContext)
         handlePaymentReturnIntent(intent)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK),
+        )
         setContent {
             val appLanguage by LanguageStore.language.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalAppLanguage provides appLanguage) {

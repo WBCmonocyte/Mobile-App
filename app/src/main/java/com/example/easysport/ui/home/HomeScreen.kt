@@ -66,6 +66,8 @@ import com.example.easysport.data.repository.LanguageStore
 import com.example.easysport.ui.common.CourtImage
 import com.example.easysport.ui.common.EsBottomBar
 import com.example.easysport.ui.common.EsColors
+import androidx.compose.ui.res.stringResource
+import com.example.easysport.R
 import com.example.easysport.ui.common.EsLogoMark
 import com.example.easysport.ui.common.EsMotion
 import com.example.easysport.ui.common.LanguageTogglePill
@@ -248,7 +250,7 @@ private fun HomeHeader(
         ) {
             EsLogoMark(markSize = 40.dp)
             Spacer(Modifier.width(12.dp))
-            Text("Easy Sport", color = EsColors.Title, fontSize = 26.sp, fontWeight = FontWeight.Normal)
+            Text(stringResource(R.string.app_name), color = EsColors.Title, fontSize = 26.sp, fontWeight = FontWeight.Normal)
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -828,7 +830,7 @@ private fun NearbyCourtItem(item: com.example.easysport.util.CourtWithDistance, 
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CourtImage(court.sportType, Modifier.size(68.dp), corner = 10.dp)
+        CourtImage(court, Modifier.size(68.dp), corner = 10.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(court.name, color = EsColors.Title, fontSize = 17.sp, fontWeight = FontWeight.Medium)

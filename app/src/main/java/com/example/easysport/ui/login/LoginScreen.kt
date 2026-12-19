@@ -60,6 +60,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.easysport.ui.common.LanguageTogglePill
 import com.example.easysport.ui.common.tr
+import androidx.compose.ui.res.stringResource
+import com.example.easysport.R
+import com.example.easysport.ui.common.EsLogoMark
 
 // ---------- Màu sắc ----------
 internal val Background = Color(0xFFF5F9FF)
@@ -252,26 +255,10 @@ fun LoginScreen(
 @Composable
 internal fun BrandHeader() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .background(LogoBg, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(18.dp)) {
-                val stroke = Stroke(width = 1.8.dp.toPx())
-                drawRoundRect(
-                    color = Primary,
-                    cornerRadius = CornerRadius(3.dp.toPx()),
-                    style = stroke,
-                )
-                drawLine(Primary, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1.5.dp.toPx())
-                drawCircle(Primary, radius = size.minDimension * 0.18f, style = Stroke(1.5.dp.toPx()))
-            }
-        }
+        EsLogoMark(markSize = 32.dp)
         Spacer(Modifier.size(10.dp))
         Text(
-            text = "Easy Sport",
+            text = stringResource(R.string.app_name),
             color = TitleColor,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
