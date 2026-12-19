@@ -253,7 +253,7 @@ class WalletConcurrencyAndSecurityTest {
         cfg.setMerchantId("M"); cfg.setSecretKey("S"); cfg.setIpnSecret("IPN");
         walletService = new WalletService(walletRepo, txRepo, clock);
         NotificationService notifService = mock(NotificationService.class);
-        sepayService = new SepayService(cfg, payRepo, bookingRepo, courtRepo, holdRepo, slotRepo, clock, notifService, pkgRepo, sessRepo);
+        sepayService = new SepayService(cfg, payRepo, bookingRepo, courtRepo, holdRepo, slotRepo, clock, notifService, pkgRepo, sessRepo, credRepo);
         CourtHoldTransactionService holdTx = new CourtHoldTransactionService(
                 courtRepo, fieldRepo, resRepo, holdRepo, slotRepo, bookingRepo, payRepo, sepayService, clock, walletService, pkgRepo, sessRepo, notifService
         );

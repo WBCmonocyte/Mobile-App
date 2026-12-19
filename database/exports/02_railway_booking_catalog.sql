@@ -71,7 +71,7 @@ UNLOCK TABLES;
 
 LOCK TABLES `tournaments` WRITE;
 /*!40000 ALTER TABLE `tournaments` DISABLE KEYS */;
-INSERT INTO `tournaments` VALUES ('demo_hc_dec26','hanoi_fb_hoang_cau','Cúp bóng đá 7 người Hoàng Cầu','2026-12-05 08:00:00','2026-12-05 17:00:00',8,1),('demo_tl_dec26','hanoi_fb_thuy_loi','Giải giao hữu sinh viên Thủy Lợi','2026-12-06 07:30:00','2026-12-06 17:30:00',8,1),('demo_yhn_dec26','hanoi_fb_y_ha_noi','Ngày hội bóng đá sinh viên Hà Nội','2026-12-12 08:00:00','2026-12-12 17:00:00',6,1);
+INSERT INTO `tournaments` (id, court_id, title, starts_at, ends_at, max_teams, is_demo) VALUES ('demo_hc_dec26','hanoi_fb_hoang_cau','Cúp bóng đá 7 người Hoàng Cầu','2026-12-05 08:00:00','2026-12-05 17:00:00',8,1),('demo_tl_dec26','hanoi_fb_thuy_loi','Giải giao hữu sinh viên Thủy Lợi','2026-12-06 07:30:00','2026-12-06 17:30:00',8,1),('demo_yhn_dec26','hanoi_fb_y_ha_noi','Ngày hội bóng đá sinh viên Hà Nội','2026-12-12 08:00:00','2026-12-12 17:00:00',6,1);
 /*!40000 ALTER TABLE `tournaments` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

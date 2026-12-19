@@ -81,6 +81,7 @@ private val BookedSlotText = Color(0xFF64748B)
 fun FootballTimePicker(
     slots: List<TimeSlot>,
     selected: Set<String>,
+    recurring: Boolean = false,
     onSelect: (Set<String>) -> Unit,
 ) {
     var session by remember { mutableStateOf(Session.MORNING) }
@@ -96,7 +97,7 @@ fun FootballTimePicker(
         Session.entries.forEach { item ->
             val active = session == item
             val sessionSlots = slots.filter { it.session == item }
-            val countInSession = sessionSlots.count { it.label in selected && it.isAvailable }
+            val countInSession = sessionSlots.count { it.label in selected && (recurring || it.isAvailable) }
             val sessionTitle = LanguageStore.sessionTitle(item, currentLang)
             val rangeLabel = if (sessionSlots.isNotEmpty()) {
                 "${sessionSlots.first().start}–${sessionSlots.last().end}"
@@ -299,7 +300,8 @@ fun FootballTimePicker(
                                 rowSlots.forEach { slot ->
                                     TimeSlotCard(
                                         slot = slot,
-                                        isSelected = slot.label in selected && slot.isAvailable,
+                                        isSelected = slot.label in selected && (recurring || slot.isAvailable),
+                                        recurring = recurring,
                                         modifier = Modifier.weight(1f),
                                         onToggle = {
                                             val next = if (slot.label in selected) selected - slot.label else selected + slot.label
@@ -372,11 +374,12 @@ fun FootballTimePicker(
 private fun TimeSlotCard(
     slot: TimeSlot,
     isSelected: Boolean,
+    recurring: Boolean,
     modifier: Modifier = Modifier,
     onToggle: () -> Unit,
 ) {
-    val isHeld = slot.status == SlotAvailabilityStatus.HELD
-    val isBooked = slot.status == SlotAvailabilityStatus.BOOKED
+    val isHeld = !isSelected && slot.status == SlotAvailabilityStatus.HELD
+    val isBooked = !isSelected && slot.status == SlotAvailabilityStatus.BOOKED
     val isOccupied = isHeld || isBooked
 
     val targetBg = when {
@@ -410,6 +413,7 @@ private fun TimeSlotCard(
     val subColor by animateColorAsState(targetSub, tween(160), label = "slotSub")
 
     val statusText = when {
+        recurring && !slot.isAvailable -> if (isSelected) tr("Đã chọn · Tuần đầu bận", "Selected · Week 1 busy") else tr("Tuần đầu bận", "Week 1 busy")
         isHeld -> tr("Đang giữ", "On hold")
         isBooked -> tr("Đã đặt", "Booked")
         isSelected -> tr("Đã chọn", "Selected")
@@ -432,7 +436,7 @@ private fun TimeSlotCard(
                 contentDescription = "${slot.label}, $statusText"
                 this.selected = isSelected
             }
-            .clickable(enabled = !isOccupied, onClick = onToggle)
+            .clickable(enabled = recurring || !isOccupied, onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

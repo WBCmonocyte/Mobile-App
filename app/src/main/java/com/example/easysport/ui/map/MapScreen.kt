@@ -68,6 +68,7 @@ import com.example.easysport.ui.common.LocalAppLanguage
 import com.example.easysport.ui.common.oneDecimal
 import com.example.easysport.ui.common.tr
 import com.example.easysport.ui.home.HomeTab
+import com.example.easysport.util.ALL_SPORTS
 import com.example.easysport.util.CourtDistanceConstants
 import com.example.easysport.util.CourtWithDistance
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -322,14 +323,18 @@ fun MapScreen(
                     shadowElevation = 3.dp,
                     border = BorderStroke(0.5.dp, Color(0xFFE2E8F0))
                 ) {
-                    val selectedSportDisplay = LanguageStore.sportLabel(uiState.selectedSport, LocalAppLanguage.current).lowercase()
+                    val sport = uiState.selectedSport.takeUnless { it == ALL_SPORTS }
+                    val courtLabel = if (sport == null) tr("sân", "courts") else {
+                        val name = LanguageStore.sportLabel(sport, LocalAppLanguage.current).lowercase()
+                        tr("sân $name", "$name courts")
+                    }
                     Text(
                         text = if (uiState.filteredCourts.isEmpty()) {
-                            tr("Không tìm thấy sân ${uiState.selectedSport.lowercase()}", "No $selectedSportDisplay courts found")
+                            tr("Không tìm thấy $courtLabel", "No $courtLabel found")
                         } else if (uiState.hasUserLocation) {
-                            tr("${uiState.nearbyCourtsCount} sân ${uiState.selectedSport.lowercase()} gần bạn", "${uiState.nearbyCourtsCount} $selectedSportDisplay court(s) nearby")
+                            tr("${uiState.nearbyCourtsCount} $courtLabel gần bạn", "${uiState.nearbyCourtsCount} $courtLabel nearby")
                         } else {
-                            tr("${uiState.nearbyCourtsCount} sân ${uiState.selectedSport.lowercase()} trong hệ thống", "${uiState.nearbyCourtsCount} $selectedSportDisplay court(s) available")
+                            tr("${uiState.nearbyCourtsCount} $courtLabel trong hệ thống", "${uiState.nearbyCourtsCount} $courtLabel available")
                         },
                         fontSize = 12.sp,
                         color = Color(0xFF475569),
@@ -534,6 +539,7 @@ private fun MapSearchBar(
 }
 
 // ---------------------------------------------------------------------
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SportFilterChips(
     selectedSport: String,
@@ -541,11 +547,15 @@ private fun SportFilterChips(
     modifier: Modifier = Modifier,
 ) {
     val sports = listOf("Bóng đá", "Cầu lông", "Pickleball")
-    Row(
+    // A shortcut from Home may also select Tennis. Keep it visible until cleared.
+    val visibleSports = if (selectedSport != ALL_SPORTS && selectedSport !in sports) sports + selectedSport else sports
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        maxItemsInEachRow = 3,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        sports.forEach { sport ->
+        visibleSports.forEach { sport ->
             val isSelected = (sport == selectedSport)
             Surface(
                 shape = RoundedCornerShape(50),
@@ -715,15 +725,18 @@ private fun EmptyCourtsCard(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Không tìm thấy sân phù hợp",
+                text = tr("Không tìm thấy sân phù hợp", "No matching courts"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = EsColors.Title
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (query.isNotBlank()) "Không có sân $sport nào khớp từ khóa '$query'."
-                else "Chưa có sân $sport nào trong bán kính tìm kiếm.",
+                text = when {
+                    query.isNotBlank() -> tr("Không có sân nào khớp từ khóa '$query'.", "No courts match '$query'.")
+                    sport == ALL_SPORTS -> tr("Chưa có sân nào trong bán kính tìm kiếm.", "No courts within the search radius.")
+                    else -> tr("Chưa có sân $sport nào trong bán kính tìm kiếm.", "No ${LanguageStore.sportLabel(sport, LocalAppLanguage.current)} courts within the search radius.")
+                },
                 fontSize = 13.sp,
                 color = Color(0xFF64748B),
                 textAlign = TextAlign.Center

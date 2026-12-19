@@ -95,6 +95,22 @@ object Routes {
     fun map(sport: String? = null) = if (sport != null) "map?sport=${android.net.Uri.encode(sport)}" else "map"
 }
 
+internal fun NavHostController.openHomeTab(tab: HomeTab, sport: String? = null) {
+    val route = when (tab) {
+        HomeTab.HOME -> Routes.HOME
+        HomeTab.MAP -> Routes.map(sport)
+        HomeTab.ACCOUNT -> Routes.ACCOUNT
+        HomeTab.NEWS -> Routes.NEWS
+    }
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        // Restoring HOME would reopen the stack just popped (e.g. Search -> Map).
+        // A shortcut with an explicit sport must also take priority over a saved map.
+        restoreState = tab != HomeTab.HOME && sport == null
+    }
+}
+
 @Composable
 fun AppNavHost(
     nav: NavHostController = rememberNavController(),
@@ -309,39 +325,7 @@ fun AppNavHost(
     }
 
     fun navigateToTab(tab: HomeTab) {
-        when (tab) {
-            HomeTab.HOME -> {
-                nav.navigate(Routes.HOME) {
-                    popUpTo(Routes.HOME) {
-                        saveState = true
-                        inclusive = false
-                    }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
-            HomeTab.MAP -> {
-                nav.navigate(Routes.map()) {
-                    popUpTo(Routes.HOME) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
-            HomeTab.ACCOUNT -> {
-                nav.navigate(Routes.ACCOUNT) {
-                    popUpTo(Routes.HOME) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
-            HomeTab.NEWS -> {
-                nav.navigate(Routes.NEWS) {
-                    popUpTo(Routes.HOME) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
-        }
+        nav.openHomeTab(tab)
     }
 
     val showFloatingPending = activePending != null &&
@@ -491,13 +475,7 @@ fun AppNavHost(
                     onOpenBooking = { id -> nav.navigate(Routes.booking(id)) },
                     onCourtClick = { id -> nav.navigate(Routes.court(id)) },
                     onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
-                    onOpenMap = { sport ->
-                        nav.navigate(Routes.map(sport)) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
+                    onOpenMap = { sport -> nav.openHomeTab(HomeTab.MAP, sport) },
                     onOpenProfile = { navigateToTab(HomeTab.ACCOUNT) },
                     onOpenWallet = { nav.navigate(Routes.WALLET) },
                     onOpenRecurring = { nav.navigate(Routes.RECURRING_PACKAGES) },

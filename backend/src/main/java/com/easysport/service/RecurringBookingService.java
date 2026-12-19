@@ -303,7 +303,7 @@ public class RecurringBookingService {
         List<Booking> activeBookings = loadActiveBookingsForCourt(court.getId());
         List<LocalDate> sessionDates = generateWeeklyDates(startDate, spec.totalSessions());
 
-        // Kiểm tra xung đột toàn bộ số buổi trong gói. Nếu 1 buổi xung đột -> rollback toàn bộ (All-or-Nothing)
+        // Recheck under the resource locks before charging or creating holds.
         List<ConflictSlotDto> conflicts = new ArrayList<>();
         for (int i = 0; i < sessionDates.size(); i++) {
             String dateStr = sessionDates.get(i).format(BookingRules.DATE);
@@ -312,7 +312,9 @@ public class RecurringBookingService {
                 conflicts.add(conflict);
             }
         }
-        if (!conflicts.isEmpty()) {
+        List<String> busyDates = conflicts.stream().map(ConflictSlotDto::getDateLabel).toList();
+        List<String> accepted = req.acceptedCreditDates() == null ? List.of() : req.acceptedCreditDates();
+        if (busyDates.size() >= 3 || !busyDates.equals(accepted)) {
             throw new SlotConflictException(conflicts, now);
         }
 
@@ -383,6 +385,26 @@ public class RecurringBookingService {
             int sessionPrice = pricing.effectiveUnitPrice() + (i == 0 ? pricing.firstSessionRemainder() : 0);
             String dateStr = sessionDates.get(i).format(BookingRules.DATE);
             String sessionId = "RS_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+            RecurringSession rs = new RecurringSession();
+            rs.setId(sessionId);
+            rs.setPackageId(packageId);
+            rs.setUserId(authenticatedUserId);
+            rs.setCourtId(court.getId());
+            rs.setFieldId(field.getId());
+            rs.setFieldDetail(field.getDetail());
+            rs.setSessionIndex(idx);
+            rs.setSessionDate(dateStr);
+            rs.setTimeRange(mergedTimeRange);
+            rs.setUnitPriceSnapshot(sessionPrice);
+            rs.setPaidAmountSnapshot(isWallet ? sessionPrice : 0);
+            rs.setRefundedAmount(0);
+            rs.setStatus(isWallet ? "UPCOMING" : "PENDING_PAYMENT");
+            sessionsToSave.add(rs);
+            if (busyDates.contains(dateStr)) {
+                rs.setResolutionType("PENDING_CREDIT");
+                continue;
+            }
+
             String bookingId = "BK" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
             if (firstBookingId == null) {
                 firstBookingId = bookingId;
@@ -410,23 +432,7 @@ public class RecurringBookingService {
             b.setRecurringPackageId(packageId);
             b.setRecurringSessionId(sessionId);
             bookingsToSave.add(b);
-
-            RecurringSession rs = new RecurringSession();
-            rs.setId(sessionId);
-            rs.setPackageId(packageId);
-            rs.setUserId(authenticatedUserId);
-            rs.setCourtId(court.getId());
-            rs.setFieldId(field.getId());
-            rs.setFieldDetail(field.getDetail());
-            rs.setSessionIndex(idx);
-            rs.setSessionDate(dateStr);
-            rs.setTimeRange(mergedTimeRange);
-            rs.setUnitPriceSnapshot(sessionPrice);
-            rs.setPaidAmountSnapshot(isWallet ? sessionPrice : 0);
-            rs.setRefundedAmount(0);
-            rs.setStatus(isWallet ? "UPCOMING" : "PENDING_PAYMENT");
             rs.setBookingId(bookingId);
-            sessionsToSave.add(rs);
 
             LocalDateTime slotExp = isWallet ? confirmedSlotExpiry : verificationDeadline;
             String slotStatus = isWallet ? "CONFIRMED" : "AWAITING_PAYMENT";
@@ -450,6 +456,14 @@ public class RecurringBookingService {
 
         bookingRepository.saveAll(bookingsToSave);
         sessionRepository.saveAll(sessionsToSave);
+        if (isWallet) {
+            for (RecurringSession session : sessionsToSave) {
+                if ("PENDING_CREDIT".equals(session.getResolutionType())) {
+                    creditRepository.save(RecurringCredit.grant(pkg, session, now));
+                    sessionRepository.save(session);
+                }
+            }
+        }
         courtHoldSlotRepository.saveAll(slotsToSave);
 
         CourtHold hold = new CourtHold(
@@ -1327,26 +1341,8 @@ public class RecurringBookingService {
 
         releaseOldSessionBookingAndSlots(pkg, session, "CANCELLED");
 
-        RecurringCredit credit = new RecurringCredit();
-        credit.setId("CRD_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14));
-        credit.setPackageId(pkg.getId());
-        credit.setSourceSessionId(session.getId());
-        credit.setUserId(pkg.getUserId());
-        credit.setCourtId(pkg.getCourtId());
-        credit.setCourtName(pkg.getCourtName());
-        credit.setFieldId(pkg.getFieldId());
-        credit.setFieldDetail(pkg.getFieldDetail());
-        credit.setSlotCount(pkg.getSlotCount());
-        credit.setOriginalPriceSnapshot(session.getPaidAmountSnapshot());
-        credit.setStatus("AVAILABLE");
-        credit.setCreatedAt(now);
+        RecurringCredit credit = RecurringCredit.grant(pkg, session, now);
         creditRepository.save(credit);
-
-        session.setStatus("CREDIT_GRANTED");
-        session.setCreditId(credit.getId());
-        session.setResolutionType("CREDIT_GRANTED");
-        session.setResolutionNote("Đã quy đổi thành 1 buổi còn dư");
-        session.setResolvedAt(now);
         sessionRepository.save(session);
 
         if (countAsSelfCancel) {

@@ -20,3 +20,14 @@ app/build/
 backend/target/
 
 .gradle-agent/
+
+# Local configuration, generated content and nested working copies
+/.env
+/backend/.env
+/backend/application-sepay.properties
+/backend/application-local.properties
+/backend/uploads/
+/.easysport/
+/clone-merged/
+/EasySport/
+/database/__pycache__/

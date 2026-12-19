@@ -8,6 +8,8 @@ import com.example.easysport.data.model.Court
 import com.example.easysport.data.repository.CourtStore
 import com.example.easysport.location.LocationFetchResult
 import com.example.easysport.location.LocationHelper
+import com.example.easysport.util.ALL_SPORTS
+import com.example.easysport.util.toggleSportFilter
 import com.example.easysport.util.CourtDistanceConstants
 import com.example.easysport.util.CourtDistanceUtils
 import com.example.easysport.util.CourtWithDistance
@@ -20,7 +22,7 @@ import kotlinx.coroutines.launch
 data class MapUiState(
     val courts: List<Court> = emptyList(),
     val filteredCourts: List<CourtWithDistance> = emptyList(),
-    val selectedSport: String = "Cầu lông",
+    val selectedSport: String = ALL_SPORTS,
     val searchQuery: String = "",
     val selectedCourtId: String? = null,
     /** Chỉ set khi người dùng chủ động tap ghim — dùng để trigger camera animate. */
@@ -48,7 +50,7 @@ class MapViewModel(
     private val dispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate
 ) : ViewModel() {
 
-    private val _selectedSport = MutableStateFlow(initialSport ?: "Tất cả")
+    private val _selectedSport = MutableStateFlow(initialSport ?: ALL_SPORTS)
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCourtId = MutableStateFlow<String?>(null)
     /** Set only when user taps a marker; drives camera animation in MapScreen. */
@@ -59,7 +61,7 @@ class MapViewModel(
     private val _isLoadingLocation = MutableStateFlow(false)
     private val _locationNotice = MutableStateFlow<String?>(null)
 
-    private val _uiState = MutableStateFlow(MapUiState(selectedSport = initialSport ?: "Tất cả"))
+    private val _uiState = MutableStateFlow(MapUiState(selectedSport = _selectedSport.value))
     val uiState: StateFlow<MapUiState> = _uiState.asStateFlow()
 
     init {
@@ -144,7 +146,7 @@ class MapViewModel(
     }
 
     fun onSportSelected(sport: String) {
-        _selectedSport.value = sport
+        _selectedSport.value = toggleSportFilter(_selectedSport.value, sport) ?: ALL_SPORTS
         _selectedCourtId.value = null // bỏ chọn khi đổi môn
         _userInitiatedCourtId.value = null
     }

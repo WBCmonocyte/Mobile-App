@@ -47,6 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +73,8 @@ import com.example.easysport.ui.common.LocalAppLanguage
 import com.example.easysport.ui.common.RatingRow
 import com.example.easysport.ui.common.icon
 import com.example.easysport.ui.common.tr
+import com.example.easysport.util.ALL_SPORTS
+import com.example.easysport.util.toggleSportFilter
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -106,7 +109,7 @@ fun HomeScreen(
     onOpenRecurring: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    var selectedSport by remember { mutableStateOf(SPORTS[0]) }
+    var selectedSport by rememberSaveable { mutableStateOf(SPORTS.first()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
 
     // Tìm booking tương ứng với ngày được chọn (nếu có)
@@ -208,14 +211,14 @@ fun HomeScreen(
             Spacer(Modifier.height(16.dp))
             SportChips(
                 selected = selectedSport,
-                onSelect = { selectedSport = it }
+                onSelect = { selectedSport = toggleSportFilter(selectedSport, it) ?: ALL_SPORTS }
             )
 
             Spacer(Modifier.height(16.dp))
             NearbyCard(
                 courts = courts,
-                selectedSport = selectedSport.label,
-                onExploreMaps = { onOpenMap(selectedSport.label) },
+                selectedSport = selectedSport,
+                onExploreMaps = { onOpenMap(selectedSport) },
                 onCourtClick = onCourtClick,
                 isRefreshing = isRefreshing,
                 errorMessage = errorMessage,
@@ -628,14 +631,12 @@ private fun BookBanner(onClick: () -> Unit) {
 }
 
 // ---------------------------------------------------------------------
-private data class Sport(val label: String)
-
-private val SPORTS = listOf("Bóng đá", "Cầu lông", "Pickleball", "Tennis").map(::Sport)
+private val SPORTS = listOf("Bóng đá", "Cầu lông", "Pickleball", "Tennis")
 
 @Composable
 private fun SportChips(
-    selected: Sport,
-    onSelect: (Sport) -> Unit,
+    selected: String,
+    onSelect: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -644,7 +645,7 @@ private fun SportChips(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SPORTS.forEach { sport ->
-            val active = sport.label == selected.label
+            val active = sport == selected
             val chipBg by animateColorAsState(
                 targetValue = if (active) EsColors.Primary else EsColors.Surface,
                 animationSpec = tween(220, easing = EsMotion.SmoothEasing),
@@ -664,9 +665,9 @@ private fun SportChips(
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val sportDisplay = LanguageStore.sportLabel(sport.label, LocalAppLanguage.current)
+                val sportDisplay = LanguageStore.sportLabel(sport, LocalAppLanguage.current)
                 Icon(
-                    sportIcon(sport.label), sportDisplay,
+                    sportIcon(sport), sportDisplay,
                     tint = chipFg,
                     modifier = Modifier.size(20.dp),
                 )
@@ -743,7 +744,8 @@ private fun NearbyCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    tr("Xem bản đồ các sân $selectedSport quanh bạn", "View $sportDisplay courts near you on map"),
+                    if (selectedSport == ALL_SPORTS) tr("Xem tất cả sân quanh bạn", "View all nearby courts")
+                    else tr("Xem bản đồ các sân $selectedSport quanh bạn", "View $sportDisplay courts near you on map"),
                     color = EsColors.Primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
@@ -795,8 +797,12 @@ private fun NearbyCard(
             val sportDisplay = LanguageStore.sportLabel(selectedSport, LocalAppLanguage.current)
             Spacer(Modifier.height(12.dp))
             Text(
-                if (userLocation != null) tr("Không có sân $selectedSport trong bán kính 5 km.", "No $sportDisplay courts within 5 km.")
-                else tr("Chưa có sân $selectedSport nào trong hệ thống.", "No $sportDisplay courts available yet."),
+                when {
+                    selectedSport == ALL_SPORTS && userLocation != null -> tr("Không có sân trong bán kính 5 km.", "No courts within 5 km.")
+                    selectedSport == ALL_SPORTS -> tr("Chưa có sân nào trong hệ thống.", "No courts available yet.")
+                    userLocation != null -> tr("Không có sân $selectedSport trong bán kính 5 km.", "No $sportDisplay courts within 5 km.")
+                    else -> tr("Chưa có sân $selectedSport nào trong hệ thống.", "No $sportDisplay courts available yet.")
+                },
                 color = EsColors.Body,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(vertical = 8.dp)

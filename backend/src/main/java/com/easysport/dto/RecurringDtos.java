@@ -82,8 +82,15 @@ public final class RecurringDtos {
             String paymentMethod,
             String customerName,
             String customerPhone,
-            String idempotencyKey
-    ) {}
+            String idempotencyKey,
+            List<String> acceptedCreditDates
+    ) {
+        public RecurringCheckoutRequest(String courtId, String fieldDetail, String startDate, List<String> slots,
+                String packageType, String paymentMethod, String customerName, String customerPhone, String idempotencyKey) {
+            this(courtId, fieldDetail, startDate, slots, packageType, paymentMethod, customerName, customerPhone,
+                    idempotencyKey, List.of());
+        }
+    }
 
     public record CancelOrPostponeRequest(
             String reasonType,      // PERSONAL | WEATHER
